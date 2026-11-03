@@ -1,0 +1,213 @@
+# Original ros2_control settings. Effort clamps are filled from the USD joint max forces.
+/fr3/controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    arm_position_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    arm_cartesian_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    gripper_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+/fr3/arm_controller:
+  ros__parameters:
+    joints:
+    - fr3_joint1
+    - fr3_joint2
+    - fr3_joint3
+    - fr3_joint4
+    - fr3_joint5
+    - fr3_joint6
+    - fr3_joint7
+    command_interfaces:
+    - effort
+    state_interfaces:
+    - position
+    - velocity
+    gains:
+      fr3_joint1:
+        p: 250.0
+        i: 250.0
+        d: 10.0
+        antiwindup_strategy: conditional_integration
+      fr3_joint2:
+        p: 250.0
+        i: 250.0
+        d: 10.0
+        antiwindup_strategy: conditional_integration
+      fr3_joint3:
+        p: 200.0
+        i: 200.0
+        d: 8.0
+        antiwindup_strategy: conditional_integration
+      fr3_joint4:
+        p: 200.0
+        i: 200.0
+        d: 8.0
+        antiwindup_strategy: conditional_integration
+      fr3_joint5:
+        p: 80.0
+        i: 80.0
+        d: 2.0
+        antiwindup_strategy: conditional_integration
+      fr3_joint6:
+        p: 60.0
+        i: 60.0
+        d: 1.5
+        antiwindup_strategy: conditional_integration
+      fr3_joint7:
+        p: 30.0
+        i: 30.0
+        d: 0.5
+        antiwindup_strategy: conditional_integration
+    interpolate_from_desired_state: false
+    constraints:
+      stopped_velocity_tolerance: 0.005
+      goal_time: 15.0
+      decelerate_on_cancel: true
+      fr3_joint1:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+      fr3_joint2:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+      fr3_joint3:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+      fr3_joint4:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+      fr3_joint5:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+      fr3_joint6:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+      fr3_joint7:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 0.7
+/fr3/arm_position_controller:
+  ros__parameters:
+    joints:
+    - fr3_joint1
+    - fr3_joint2
+    - fr3_joint3
+    - fr3_joint4
+    - fr3_joint5
+    - fr3_joint6
+    - fr3_joint7
+    command_interfaces:
+    - position
+    state_interfaces:
+    - position
+    - velocity
+    interpolate_from_desired_state: false
+    constraints:
+      stopped_velocity_tolerance: 0.005
+      goal_time: 10.0
+      decelerate_on_cancel: true
+      fr3_joint1:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+      fr3_joint2:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+      fr3_joint3:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+      fr3_joint4:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+      fr3_joint5:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+      fr3_joint6:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+      fr3_joint7:
+        goal: 0.001
+        trajectory: 0.3
+        max_deceleration_on_cancel: 3.0
+/fr3/arm_cartesian_controller:
+  ros__parameters:
+    joints:
+    - fr3_joint1
+    - fr3_joint2
+    - fr3_joint3
+    - fr3_joint4
+    - fr3_joint5
+    - fr3_joint6
+    - fr3_joint7
+    command_interfaces:
+    - effort
+    state_interfaces:
+    - position
+    - velocity
+    gains:
+      fr3_joint1:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+      fr3_joint2:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+      fr3_joint3:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+      fr3_joint4:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+      fr3_joint5:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+      fr3_joint6:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+      fr3_joint7:
+        p: 0.0
+        i: 0.0
+        d: 0.0
+/fr3/gripper_controller:
+  ros__parameters:
+    joints:
+    - fr3_finger_joint1
+    - fr3_finger_joint2
+    command_interfaces:
+    - position
+    state_interfaces:
+    - position
+    - velocity
+    interpolate_from_desired_state: false
+    constraints:
+      stopped_velocity_tolerance: 0.005
+      goal_time: 10.0
+      decelerate_on_cancel: true
+      fr3_finger_joint1:
+        goal: 0.0
+        trajectory: 0.0
+        max_deceleration_on_cancel: 0.1
+      fr3_finger_joint2:
+        goal: 0.0
+        trajectory: 0.0
+        max_deceleration_on_cancel: 0.1

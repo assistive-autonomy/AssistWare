@@ -1,0 +1,32 @@
+FIRST_CALL_SECONDS 0.251842
+seed= 1 MATLAB 0.172390 s / 23.593149 mm; MEX 0.029594 s / 23.552724 mm
+seed= 2 MATLAB 0.176325 s / 23.557679 mm; MEX 0.033535 s / 23.548189 mm
+seed= 3 MATLAB 0.174540 s / 23.593702 mm; MEX 0.028855 s / 23.546099 mm
+seed= 4 MATLAB 0.158246 s / 23.545096 mm; MEX 0.029739 s / 23.552471 mm
+seed= 5 MATLAB 0.192200 s / 23.544011 mm; MEX 0.029118 s / 23.544851 mm
+seed= 6 MATLAB 0.185627 s / 23.564457 mm; MEX 0.028392 s / 23.545721 mm
+seed= 7 MATLAB 0.167870 s / 23.566363 mm; MEX 0.006061 s / 23.553999 mm
+seed= 8 MATLAB 0.166114 s / 23.667161 mm; MEX 0.010437 s / 23.547228 mm
+seed= 9 MATLAB 0.165004 s / 23.562807 mm; MEX 0.006118 s / 23.543729 mm
+seed=10 MATLAB 0.174325 s / 23.551092 mm; MEX 0.006769 s / 23.563546 mm
+seed=11 MATLAB 0.169089 s / 23.548908 mm; MEX 0.017873 s / 23.544029 mm
+seed=12 MATLAB 0.162697 s / 23.545992 mm; MEX 0.007881 s / 23.543712 mm
+seed=13 MATLAB 0.167415 s / 23.569565 mm; MEX 0.007271 s / 23.598171 mm
+seed=14 MATLAB 0.165011 s / 23.547990 mm; MEX 0.006659 s / 23.545129 mm
+seed=15 MATLAB 0.170685 s / 23.551653 mm; MEX 0.005900 s / 23.563589 mm
+Fitness max error 8.88e-16, constraints 6.66e-16; median MATLAB 0.169089 s, MEX 0.010437 s, 16.20x faster.
+Worst MEX midpoint distance 23.598171 mm; all returned poses satisfy the current bounds and constraints.
+REACHABLE seed=11 midpoint_error_mm=0.001156
+REACHABLE seed=29 midpoint_error_mm=0.000758
+REACHABLE seed=53 midpoint_error_mm=0.001424
+ANALYZER approach_target_mex.m
+ANALYZER prepare_approach_target_mex.m
+ANALYZER build_approach_target_mex.m
+ANALYZER benchmark_approach_target_mex.m
+         id: 'MSNU'
+    message: 'A Code Analyzer message was once suppressed here, but the message is no longer generated.'
+        fix: 1
+       line: 8
+     column: [54 64]
+
+Repeatability, reachable-target checks, and MATLAB code analysis passed. No robot commands sent.
