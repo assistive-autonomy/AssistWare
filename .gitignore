@@ -1,0 +1,6 @@
+/build/
+/install/
+/log/
+/src/fr3_isaac/sim/
+__pycache__/
+*.py[cod]

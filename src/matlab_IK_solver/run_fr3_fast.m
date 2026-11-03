@@ -8,7 +8,7 @@ addpath(fullfile(fileparts(mfilename('fullpath')),'manipulation'));
 
 
 
-target_object = 'tea_cup';
+target_object = 'tea_infuser';
 % hand_state = "open"; % "open" or "close".
 % params = subscribe_fr3_fast(target_object, hand_state);
 % plot_fr3_fast(params);
