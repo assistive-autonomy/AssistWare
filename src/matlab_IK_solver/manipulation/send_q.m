@@ -24,7 +24,7 @@ if nargin>2
         hand_goal=ros2message(hand_client);
         hand_goal.trajectory=msg;
         hand_goal.trajectory.joint_names={'fr3_finger_joint1';'fr3_finger_joint2'};
-        hand_goal.trajectory.points.time_from_start=ros2duration(5);
+        hand_goal.trajectory.points.time_from_start=ros2duration(1);
     end
     waitForServer(hand_client,'Timeout',10);
     hand_goal.trajectory.points.positions=repmat(.04*strcmp(hand,'open'),2,1);

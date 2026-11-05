@@ -56,6 +56,7 @@ if isempty(model)
 end
 params = model;
 params.node = node;
+params.target_object = target_object;
 state = receive(joints,10);
 params.q = reshape(state.position(joint_index),1,[]);
 params.fingers = params.q(8:9);
@@ -99,6 +100,17 @@ params.lb(4) = joint4.Joint.PositionLimits(1)+.01;
 
 
 if nargin>1, params.fingers = .04*strcmp(hand_state,"open")*[1 1]; end
+if startsWith(target_object,'release_')
+    % Aim the held object's bottom at the release cube.
+    held = erase(target_object,'release_');
+    m = params.object_meshes.markers(strcmp({params.object_meshes.markers.ns},held));
+    o = m.pose.orientation; p = m.pose.position; v = m.points(1);
+    bottom = quat2rotm([o.w o.x o.y o.z])*[v.x;v.y;v.z]+[p.x;p.y;p.z];
+    params.approach_error = norm(bottom-params.target(:));
+    T = getTransform(params.robot,params.q,'fr3_link7');
+    params.approach_point = T(1:3,1:3).'*(bottom-T(1:3,4));
+    params.safe_margin = .005;
+end
 V0 = get_hand_pose(params,zeros(1,9));
 T0 = getTransform(params.robot,zeros(1,9),'fr3_hand_tcp');
 params.down_axis = (V0([2 4 5],:)-V0(1,:)).' \ T0(1:3,3);

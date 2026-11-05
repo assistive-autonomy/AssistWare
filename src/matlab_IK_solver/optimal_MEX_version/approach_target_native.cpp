@@ -73,14 +73,14 @@ struct Geometry {
     const double *coefficient;
     double base[12], centre[9], edge[27], tip[3], axis[3], target[3];
     double downCos,downPenalty,plateTop;
-    Geometry(const double *cache,const double *d) : coefficient(cache),downCos(d[29]),downPenalty(d[30]),plateTop(d[31]+.1) {
+    Geometry(const double *cache,const double *d,const double *point=nullptr) : coefficient(cache),downCos(d[29]),downPenalty(d[30]),plateTop(d[31]) {
         std::copy(cache+252,cache+264,base);
         std::copy(cache+264,cache+273,centre);
         std::copy(cache+273,cache+300,edge);
         for(int k=0;k<3;++k) {
             centre[3+k]+=cache[300+k]*d[21];
             centre[6+k]+=cache[303+k]*d[22];
-            tip[k]=.5*(centre[3+k]+centre[6+k]-edge[15+k]-edge[24+k]);
+            tip[k]=point ? point[k] : .5*(centre[3+k]+centre[6+k]-edge[15+k]-edge[24+k]);
             axis[k]=2*(edge[k]*d[26]+edge[3+k]*d[27]+edge[6+k]*d[28]);
             target[k]=d[23+k];
         }
@@ -178,9 +178,11 @@ const double *input(const mxArray *a,mwSize count) {
 
 void mexFunction(int nlhs,mxArray *plhs[],int nrhs,const mxArray *prhs[]) {
     if((nrhs!=2&&nrhs!=3)||nlhs>2) mexErrMsgIdAndTxt("fr3:mex:usage","Use [q,f]=approach_target_native(cache,dynamic), or [f,c]=approach_target_native(cache,dynamic,P).");
-    const double *cache=input(prhs[0],306), *dynamic=input(prhs[1],33);
+    const mwSize dynamicCount=mxGetNumberOfElements(prhs[1]);
+    if(dynamicCount!=33&&dynamicCount!=36) mexErrMsgIdAndTxt("fr3:mex:input","Dynamic inputs must contain 33 or 36 values.");
+    const double *cache=input(prhs[0],306), *dynamic=input(prhs[1],dynamicCount);
     for(int k=0;k<7;++k) if(dynamic[7+k]>dynamic[14+k]) mexErrMsgIdAndTxt("fr3:mex:bounds","Lower joint bounds exceed upper bounds.");
-    const Geometry geometry(cache,dynamic);
+    const Geometry geometry(cache,dynamic,dynamicCount==36 ? dynamic+33 : nullptr);
     if(nrhs==3) {
         const mwSize count=mxGetN(prhs[2]);
         if(mxGetM(prhs[2])!=7) mexErrMsgIdAndTxt("fr3:mex:population","P must have seven rows.");

@@ -33,7 +33,10 @@ if isempty(robot) || robot~=params.robot
     robot = params.robot;
 end
 cache = geometry;
+safe_margin = .1;
+if isfield(params,'safe_margin'), safe_margin = params.safe_margin; end
 inputs = [reshape(params.q(1:7),7,1);params.lb(:);params.ub(:);params.fingers(:);...
     params.target(:);params.down_axis(:);params.down_cos;params.down_penalty;...
-    max(params.plate_colbox(:,3));double(randi(2^32-1))];
+    max(params.plate_colbox(:,3))+safe_margin;double(randi(2^32-1))];
+if isfield(params,'approach_point'), inputs = [inputs;params.approach_point(:)]; end
 end

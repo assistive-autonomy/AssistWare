@@ -46,3 +46,5 @@ scene_objects:
   - /World/tea_infuser
   - /World/blue_ceramic_plate
   - /World/tea_cup
+  - /World/release_tea_cup
+  - /World/release_tea_infuser

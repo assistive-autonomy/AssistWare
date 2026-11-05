@@ -5,6 +5,7 @@ if isempty(robot) || robot~=params.robot
     robot = params.robot;
 end
 safe_margin = .1;
+if isfield(params,'safe_margin'), safe_margin = params.safe_margin; end
 T = base;
 for k = 1:7
     a = reshape(P(k,:),1,1,[]);
@@ -12,6 +13,7 @@ for k = 1:7
 end
 centres = C; centres(:,2:3) = C(:,2:3)+S.*params.fingers;
 tip = mean(centres(:,2:3)-squeeze(E(:,3,2:3)),2);
+if isfield(params,'approach_point'), tip = params.approach_point(:); end
 d = reshape(pagemtimes(T(1:3,:,:),[tip;1]),3,[]).'-params.target;
 F = sqrt(sum(d.^2,2));
 Rz = reshape(T(3,1:3,:),3,[]).';

@@ -637,8 +637,8 @@ class Gripper:
         end = self.Point()
         end.positions = [0., 0.] if name else [.04, .04]
         end.velocities = [0., 0.]
-        # Smooth closure at <= 2 cm/s per finger, independent of the arm.
-        duration = max(.25, 1.875 * max(abs(np.array(start.positions)-end.positions)) / .02)
+        # Smooth opening/closure at <= 8 cm/s per finger, independent of the arm.
+        duration = max(.25, 1.875 * max(abs(np.array(start.positions)-end.positions)) / .08)
         end.time_from_start.sec, end.time_from_start.nanosec = divmod(
             round(duration*1e9), 1_000_000_000)
         message.points = [start, end]

@@ -20,7 +20,13 @@ while toc(timer)<30
         return
     end
 end
-if ~isempty(goal), cancelGoal(goal); end
+if ~isempty(goal) && any(getStatus(goal)==[1 2])
+    try
+        cancelGoal(goal);
+    catch
+        % Report the arrival error even if cancellation is unavailable.
+    end
+end
 error('%s timed out: max joint error %.5g, max arm speed %.5g rad/s.', ...
     stage,max(abs(q(1:numel(target))-target)),max(abs(state.velocity(index(1:7)))));
 end
