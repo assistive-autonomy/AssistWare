@@ -1,0 +1,945 @@
+#usda 1.0
+(
+    customLayerData = {
+        dictionary cameraSettings = {
+            dictionary Front = {
+                double3 position = (5, 0, 0)
+                double radius = 5
+            }
+            dictionary Perspective = {
+                double3 position = (0.4705039223970246, 0.4652295472925445, 0.387789580659878)
+                double3 target = (0.44788398711143307, 0.08166758153801562, 0.06085514195275321)
+            }
+            dictionary Right = {
+                double3 position = (0, -5, 0)
+                double radius = 5
+            }
+            dictionary Top = {
+                double3 position = (0, 0, 5)
+                double radius = 5
+            }
+            string boundCamera = "/World/Camera"
+        }
+        dictionary metricsAssembler = {
+            dictionary "/World/blue_ceramic_plate" = {
+            }
+            dictionary "/World/glass_tea_cup" = {
+            }
+            dictionary "/World/kitchen_island" = {
+            }
+            dictionary "/World/round_wooden_table_3d_model" = {
+            }
+            dictionary "/World/tea_infuser" = {
+            }
+            dictionary "/World/tea_infuser_3d_model" = {
+            }
+            dictionary "/World/white_ceramic_mug" = {
+            }
+            int version = 1
+        }
+        dictionary omni_layer = {
+            string authoring_layer = "./living_lab.usd"
+            dictionary locked = {
+            }
+            dictionary muteness = {
+            }
+        }
+        dictionary physicsSettings = {
+            bool "/physics/updateVelocitiesToUsd" = 0
+        }
+        dictionary renderSettings = {
+            double "rtx:directLighting:sampledLighting:maxRayUnexposedIntensity" = 6399.9990234375
+            int "rtx:externalFrameCounter" = 34333
+            double "rtx:indirectDiffuse:maxRayUnexposedIntensity" = 6399.9990234375
+            double "rtx:pathtracing:fireflyFilter:maxPerEmissiveUnexposedIntensity" = 3199.99951171875
+            double "rtx:pathtracing:fireflyFilter:maxUnexposedIntensityPerSample" = 3199.99951171875
+            double "rtx:pathtracing:fireflyFilter:maxUnexposedIntensityPerSampleDiffuse" = 3199.99951171875
+            int "rtx:pathtracing:totalSpp" = 1
+            double "rtx:raytracing:inscattering:maxRTSampleUnexposedIntensity" = 204799.96875
+            double "rtx:translucency:maxRayUnexposedIntensity" = 19199.998046875
+        }
+    }
+    defaultPrim = "World"
+    endTimeCode = 1000000
+    metersPerUnit = 1
+    startTimeCode = 0
+    subLayers = [
+        @clair_camera_ros.usda@
+    ]
+    timeCodesPerSecond = 60
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+    def "fr3" (
+        prepend payload = @https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.1/Isaac/Robots/FrankaRobotics/FrankaFR3/fr3.usd@
+    )
+    {
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+        over "fr3_link0"
+        {
+            vector3f physics:angularVelocity = (0, 0, 0)
+            vector3f physics:velocity = (0, 0, 0)
+            quatd xformOp:orient = (1, 0, 0, 0)
+            double3 xformOp:translate = (1.1175870895385742e-8, 6.984919309616089e-10, -3.3527612686157227e-8)
+
+            over "fr3_joint1"
+            {
+                float state:angular:physics:position = -3.1678205e-8
+                float state:angular:physics:velocity = 2.1756333e-7
+            }
+        }
+
+        over "fr3_link1"
+        {
+            vector3f physics:angularVelocity = (1.6623297e-10, 5.3667587e-12, 0.0015760795)
+            vector3f physics:velocity = (4.98211e-7, -1.9174434e-8, -5.3038594e-14)
+            quatd xformOp:orient = (0.9999999999999998, 8.1830337212022e-9, 1.940311804259297e-8, -8.038527184338798e-10)
+            double3 xformOp:translate = (2.34194885706529e-10, 1.4901161193847656e-8, 0.3330000042915344)
+
+            over "fr3_joint2"
+            {
+                float state:angular:physics:position = 3.9397153e-7
+                float state:angular:physics:velocity = 2.3407651e-7
+            }
+        }
+
+        over "fr3_link2"
+        {
+            vector3f physics:angularVelocity = (-0.00023635961, -0.006137706, 0.0015760795)
+            vector3f physics:velocity = (-0.0000077049845, -4.4071015e-7, -0.0000028717307)
+            quatd xformOp:orient = (-0.7071066740788898, 0.7071068882941876, -4.4936314225194774e-8, -9.313225746154323e-10)
+            double3 xformOp:translate = (4.656612873077393e-10, 6.51925802230835e-9, 0.3330000340938568)
+
+            over "fr3_joint3"
+            {
+                float state:angular:physics:position = -8.770849e-8
+                float state:angular:physics:velocity = -0.0000022422987
+            }
+        }
+
+        over "fr3_link3"
+        {
+            vector3f physics:angularVelocity = (-0.00019570008, -0.0061392514, 0.0014827689)
+            vector3f physics:velocity = (-0.000029895196, -0.0000010514188, -0.000008298986)
+            quatd xformOp:orient = (0.9999999999999947, 1.030221040291943e-7, 6.677358594484827e-9, 9.266811613228547e-26)
+            double3 xformOp:translate = (7.450580596923828e-9, -6.28642737865448e-8, 0.6490001678466797)
+
+            over "fr3_joint4"
+            {
+                float state:angular:physics:position = -8.6975155
+                float state:angular:physics:velocity = 0.00046814233
+            }
+        }
+
+        over "fr3_link4"
+        {
+            vector3f physics:angularVelocity = (-0.0015015155, -0.04614222, 0.0015850159)
+            vector3f physics:velocity = (-0.000020797444, 0.0000014462786, 0.00005583443)
+            quatd xformOp:orient = (0.7050709023450744, 0.7050710916218358, 0.05361800268063675, -0.05361798405418524)
+            double3 xformOp:translate = (0.08250002562999725, -3.3527612686157227e-8, 0.6490001678466797)
+
+            over "fr3_joint5"
+            {
+                float state:angular:physics:position = 1.6603988e-7
+                float state:angular:physics:velocity = 0.00003081792
+            }
+        }
+
+        over "fr3_link5"
+        {
+            vector3f physics:angularVelocity = (-0.0014835441, -0.04614285, 0.0015644019)
+            vector3f physics:velocity = (0.00009436291, 0.0000025647114, 0.00019752109)
+            quatd xformOp:orient = (0.9971209634872699, 4.7436174702423245e-8, 0.07582733131408495, -1.9557774315360878e-8)
+            double3 xformOp:translate = (0.05901641398668289, -4.842877388000488e-8, 1.041059970855713)
+
+            over "fr3_joint6"
+            {
+                float state:angular:physics:position = 31.197548
+                float state:angular:physics:velocity = 2.3998817e-7
+            }
+        }
+
+        over "fr3_link6"
+        {
+            vector3f physics:angularVelocity = (-0.0009052133, -0.029897328, 0.001564722)
+            vector3f physics:velocity = (0.00017633417, 0.0000033123154, 0.00027917378)
+            quatd xformOp:orient = (0.6935197686511191, 0.6935200083588404, -0.13794985390500758, 0.13794986880616877)
+            double3 xformOp:translate = (0.05901641398668289, -5.122274160385132e-8, 1.0410600900650024)
+
+            over "fr3_joint7"
+            {
+                float state:angular:physics:position = 2.9643854e-7
+                float state:angular:physics:velocity = 0.000018502731
+            }
+        }
+
+        over "fr3_link7"
+        {
+            vector3f physics:angularVelocity = (-0.0009037196, -0.029897649, 0.0145190125)
+            vector3f physics:velocity = (0.0001492511, 0.0000052524724, 0.00029463286)
+            quatd xformOp:orient = (-1.1175866292939163e-7, 0.9807852350181797, 5.960463657994165e-8, 0.19509055018200652)
+            double3 xformOp:translate = (0.14031781256198883, -5.960464477539063e-8, 1.07473623752594)
+        }
+
+        over "fr3_link8"
+        {
+            vector3f physics:angularVelocity = (-0.0009037196, -0.029897649, 0.0145190125)
+            vector3f physics:velocity = (0.00021106598, 0.0000030319327, 0.00029390815)
+            quatd xformOp:orient = (-1.0430812274458594e-7, 0.9807852333322513, 8.940696558317086e-8, 0.19509055865772362)
+            double3 xformOp:translate = (0.1812649965286255, -3.725290298461914e-8, 0.9758810997009277)
+        }
+
+        over "fr3_hand" (
+            delete apiSchemas = ["PhysxContactReportAPI"]
+        )
+        {
+            vector3f physics:angularVelocity = (-0.0009037196, -0.029897649, 0.0145190125)
+            vector3f physics:velocity = (0.00022773865, 2.3781384e-7, 0.0002891918)
+            quatd xformOp:orient = (0.07465781567546385, 0.9061273452993782, 0.37533039848828825, 0.1802402192350326)
+            double3 xformOp:translate = (0.1812649965286255, -3.91155481338501e-8, 0.9758810997009277)
+
+            over "fr3_finger_joint1"
+            {
+                float state:linear:physics:position = 0.000021695017
+                float state:linear:physics:velocity = 0.000005633764
+            }
+
+            over "fr3_finger_joint2"
+            {
+                float state:linear:physics:position = 0.00001826501
+                float state:linear:physics:velocity = -0.0000056341746
+            }
+
+            def Xform "rsd455" (
+                prepend references = @https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Sensors/RealSense/D455/rsd455.usd@
+            )
+            {
+                quatf xformOp:orient = (0.70710677, 0, -0.70710677, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.058, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                over "RSD455"
+                {
+                    bool physics:rigidBodyEnabled = 0
+
+                    over "Camera_Pseudo_Depth" (
+                        prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1", "OmniSensorAPI"]
+                    )
+                    {
+                        float exposure:fStop = 5
+                        float exposure:responsivity = 1.1026709
+                        float exposure:time = 0.02
+                        float focalLength = 7.270035
+                        float omni:sensor:tickRate = 5
+                        float verticalAperture = 2.922
+                        quatd xformOp:orient = (0.5000000000000001, -0.5, 0.5, -0.49999999999999994)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    over "Camera_OmniVision_OV9782_Color" (
+                        prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1", "OmniSensorAPI"]
+                    )
+                    {
+                        float exposure:fStop = 5
+                        float exposure:responsivity = 1.1026709
+                        float exposure:time = 0.02
+                        float focalLength = 7.270035
+                        float focusDistance = 0.5
+                        bool omni:kit:cameraLock = 0
+                        float omni:sensor:tickRate = 15
+                        float verticalAperture = 2.922
+                        quatd xformOp:orient = (0.5000000000000001, -0.5, 0.5, -0.49999999999999994)
+                        double3 xformOp:scale = (1, 0.9999989867210388, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    over "Camera_OmniVision_OV9782_Left"
+                    {
+                        float focalLength = 3
+                        quatd xformOp:orient = (0.5000000000000001, -0.5, 0.5, -0.49999999999999994)
+                    }
+
+                    over "Camera_OmniVision_OV9782_Right"
+                    {
+                        float focalLength = 3
+                        quatd xformOp:orient = (0.5000000000000001, -0.5, 0.5, -0.49999999999999994)
+                    }
+                }
+            }
+        }
+
+        over "fr3_leftfinger" (
+            prepend apiSchemas = ["PhysxContactReportAPI"]
+        )
+        {
+            vector3f physics:angularVelocity = (-0.0009037196, -0.029897649, 0.0145190125)
+            vector3f physics:velocity = (0.00027903117, -0.000019973711, 0.00030598658)
+            float physxContactReport:threshold = 0
+            quatd xformOp:orient = (0.07465784840918879, 0.906127327383719, 0.37533044555876094, 0.18024019772517816)
+            double3 xformOp:translate = (0.20362792909145355, -0.000015361234545707703, 0.9219323992729187)
+        }
+
+        over "fr3_rightfinger" (
+            prepend apiSchemas = ["PhysxContactReportAPI"]
+        )
+        {
+            vector3f physics:angularVelocity = (-0.0009037196, -0.029897649, 0.0145190125)
+            vector3f physics:velocity = (0.00023015699, 0.000023376117, 0.00028181722)
+            float physxContactReport:threshold = 0
+            quatd xformOp:orient = (0.07465780232637312, 0.9061273513005619, 0.3753304060873199, 0.18024017877030674)
+            double3 xformOp:translate = (0.20360180735588074, 0.000012893229722976685, 0.9219215512275696)
+        }
+
+        over "fr3_hand_tcp"
+        {
+            vector3f physics:angularVelocity = (-0.0009037196, -0.029897649, 0.0145190125)
+            vector3f physics:velocity = (0.0002650207, 0.0000013980329, 0.00029390163)
+            quatd xformOp:orient = (0.07465782489860603, 0.9061273524171276, 0.3753303716342368, 0.1802402355520037)
+            double3 xformOp:translate = (0.22083452343940735, -1.0710209608078003e-8, 0.8803519010543823)
+        }
+    }
+
+    def Scope "Looks"
+    {
+        def Material "ObstacleGreen"
+        {
+            token outputs:surface.connect = </World/Looks/ObstacleGreen/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.035, 0.28, 0.085)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.65
+                token outputs:surface
+            }
+        }
+
+        def Material "TargetRed"
+        {
+            token outputs:surface.connect = </World/Looks/TargetRed/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.5, 0.035, 0.025)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+
+        def Material "GroundNeutral"
+        {
+            token outputs:surface.connect = </World/Looks/GroundNeutral/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.22, 0.24, 0.27)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.82
+                token outputs:surface
+            }
+        }
+
+        def Material "ObstacleCheckerboard"
+        {
+            token outputs:surface.connect = </World/Looks/ObstacleCheckerboard/Shader.outputs:surface>
+
+            def Shader "Shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.5, 0.5, 0.5)
+                color3f inputs:diffuseColor.connect = </World/Looks/ObstacleCheckerboard/Texture.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = 0.72
+                token outputs:surface
+            }
+
+            def Shader "UV"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "checkerUV"
+                float2 outputs:result
+            }
+
+            def Shader "Texture"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @textures/obstacle4_checker.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </World/Looks/ObstacleCheckerboard/UV.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+        }
+    }
+
+    def "blue_ceramic_plate" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysxRigidBodyAPI", "PhysicsMassAPI"]
+        displayName = "blue_ceramic_plate"
+        prepend payload = @assets/models/blue_ceramic_plate.usd@
+    )
+    {
+        vector3f physics:angularVelocity = (-0.05299358, -1.3112512, 0.0017980139)
+        bool physics:kinematicEnabled = 0
+        float physics:mass = 0.4
+        bool physics:rigidBodyEnabled = 1
+        vector3f physics:velocity = (-0.0007158303, 0.000029262781, -0.00003475627)
+        bool physxRigidBody:enableCCD = 1
+        int physxRigidBody:solverVelocityIterationCount = 4
+        quatf xformOp:orient = (0.7489725, -0.66195726, 0.022207819, 0.018964231)
+        double xformOp:rotateX:unitsResolve = 90
+        float3 xformOp:scale = (0.2, 0.2, 0.2)
+        double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
+        double3 xformOp:translate = (0.5509408369867365, 0.0413563662711475, 0.011102174408732717)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
+
+        over "meshes_0_" (
+            delete apiSchemas = ["PhysicsMassAPI"]
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI", "PhysxConvexHullCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            uniform token physics:approximation = "convexHull"
+            bool physics:collisionEnabled = 0
+        }
+
+        def Xform "Collision" (
+            doc = "Hollow shell matching the visual plate curved floor, sloped walls and rim. Disable collision on meshes_0_ to keep the opening clear."
+            references = @assets/blue_ceramic_plate_collision.usda@
+        )
+        {
+        }
+    }
+
+    def Mesh "plate" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysxCollisionAPI", "PhysxTriangleMeshCollisionAPI", "PhysicsMeshCollisionAPI"]
+    )
+    {
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 3, 2, 4, 6, 7, 5, 6, 2, 3, 7, 4, 5, 1, 0, 4, 0, 2, 6, 5, 7, 3, 1]
+        rel material:binding = </World/Looks/ObstacleCheckerboard>
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0)] (
+            interpolation = "faceVarying"
+        )
+        uniform token physics:approximation = "none"
+        bool physics:collisionEnabled = 1
+        point3f[] points = [(-0.5, -0.5, 0.5), (0.5, -0.5, 0.5), (-0.5, 0.5, 0.5), (0.5, 0.5, 0.5), (-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (-0.5, 0.5, -0.5), (0.5, 0.5, -0.5)]
+        texCoord2f[] primvars:checkerUV = [(0, 0), (6, 0), (6, 7), (0, 7), (0, 0), (0, 7), (6, 7), (6, 0), (0, 0), (0, 0.2), (6, 0.2), (6, 0), (0, 0), (6, 0), (6, 0.2), (0, 0.2), (0, 0), (0, 0.2), (7, 0.2), (7, 0), (0, 0), (7, 0), (7, 0.2), (0, 0.2)] (
+            interpolation = "faceVarying"
+        )
+        color3f[] primvars:displayColor = [(0.4, 0.4, 0.4)] (
+            interpolation = "constant"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1), (1, 0), (1, 1), (0, 1), (0, 0), (0, 1), (0, 0), (1, 0), (1, 1), (0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1), (1, 0), (1, 1), (0, 1), (0, 0)] (
+            interpolation = "faceVarying"
+        )
+        uniform token subdivisionScheme = "none"
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:scale = (0.45, 0.45, 0.02)
+        double3 xformOp:translate = (0.36905, -0.06544, -0.008175875817555878)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+    }
+
+    def Mesh "release_tea_cup"
+    {
+        float3[] extent = [(-0.001, -0.001, -0.001), (0.001, 0.001, 0.001)]
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 3, 2, 4, 6, 7, 5, 6, 2, 3, 7, 4, 5, 1, 0, 4, 0, 2, 6, 5, 7, 3, 1]
+        point3f[] points = [(-0.001, -0.001, 0.001), (0.001, -0.001, 0.001), (-0.001, 0.001, 0.001), (0.001, 0.001, 0.001), (-0.001, -0.001, -0.001), (0.001, -0.001, -0.001), (-0.001, 0.001, -0.001), (0.001, 0.001, -0.001)]
+        uniform token subdivisionScheme = "none"
+        token visibility = "invisible"
+        double3 xformOp:translate = (0.36905, -0.06544, 0.0028241241824441222)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Mesh "release_tea_infuser"
+    {
+        float3[] extent = [(-0.001, -0.001, -0.001), (0.001, 0.001, 0.001)]
+        int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+        int[] faceVertexIndices = [0, 1, 3, 2, 4, 6, 7, 5, 6, 2, 3, 7, 4, 5, 1, 0, 4, 0, 2, 6, 5, 7, 3, 1]
+        point3f[] points = [(-0.001, -0.001, 0.001), (0.001, -0.001, 0.001), (-0.001, 0.001, 0.001), (0.001, 0.001, 0.001), (-0.001, -0.001, -0.001), (0.001, -0.001, -0.001), (-0.001, 0.001, -0.001), (0.001, 0.001, -0.001)]
+        uniform token subdivisionScheme = "none"
+        token visibility = "invisible"
+        double3 xformOp:translate = (0.36905, -0.06544, 0.1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def "tea_infuser" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysxRigidBodyAPI"]
+        displayName = "tea_infuser_3d_model"
+        prepend payload = @assets/models/tea_infuser_3d_model.usd@
+    )
+    {
+        vector3f physics:angularVelocity = (0.010850407, 0.08716345, -0.25617757)
+        bool physics:kinematicEnabled = 0
+        bool physics:rigidBodyEnabled = 1
+        vector3f physics:velocity = (0.00018801831, 0.00003191403, -0.000093471026)
+        bool physxRigidBody:enableCCD = 1
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double xformOp:rotateX:unitsResolve = 90
+        float3 xformOp:scale = (0.13939875364303589, 0.13923421502113342, 0.17357014119625092)
+        double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
+        double3 xformOp:translate = (0.5558269065434961, 0.1295842908104604, 0.014411351739006269)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
+
+        over "meshes_0_" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI", "PhysxConvexHullCollisionAPI", "PhysicsMeshCollisionAPI", "PhysicsMassAPI"]
+        )
+        {
+            uniform token physics:approximation = "convexHull"
+            bool physics:collisionEnabled = 1
+            float physics:mass = 0.05
+        }
+    }
+
+    def "kitchen_island" (
+        displayName = "kitchen_island"
+        prepend payload = @assets/models/kitchen_island.usd@
+    )
+    {
+        quatf xformOp:orient = (1, 0, 0, 0)
+        double xformOp:rotateX:unitsResolve = 90
+        float3 xformOp:scale = (1.7611165046691895, 1.9601266384124756, 1.8681057691574097)
+        double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
+        double3 xformOp:translate = (0.6624999959816524, -0.3415000084248895, -0.92177282057846466)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
+
+        over "meshes_0_" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI"]
+        )
+        {
+            uniform token physics:approximation = "boundingCube"
+            bool physics:collisionEnabled = 1
+        }
+    }
+
+    def Mesh "Plane" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "PhysxCollisionAPI"]
+    )
+    {
+        float3[] extent = [(-0.5, -0.5, 0), (0.5, 0.5, 0)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 3, 2]
+        uniform token physics:approximation = "none"
+        bool physics:collisionEnabled = 1
+        rel material:binding = </World/Looks/GroundNeutral>
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+            interpolation = "faceVarying"
+        )
+        point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (-0.5, 0.5, 0), (0.5, 0.5, 0)]
+        color3f[] primvars:displayColor = [(0.22, 0.24, 0.27)] (
+            interpolation = "constant"
+        )
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "faceVarying"
+        )
+        uniform token subdivisionScheme = "none"
+        quatd xformOp:orient = (1, 0, 0, 0)
+        double3 xformOp:scale = (10, 10, 1)
+        double3 xformOp:translate = (0, 0, -0.7159641125024804)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+    }
+
+    def "tea_cup" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysxRigidBodyAPI", "PhysicsMassAPI"]
+        displayName = "white_ceramic_mug"
+        prepend payload = @assets/models/white_ceramic_mug.usd@
+    )
+    {
+        vector3f physics:angularVelocity = (0.0009366027, -0.020718409, -0.05813471)
+        bool physics:kinematicEnabled = 0
+        float physics:mass = 0.2
+        bool physics:rigidBodyEnabled = 1
+        vector3f physics:velocity = (0.00005212474, -0.000006136157, -0.000005452792)
+        bool physxRigidBody:enableCCD = 1
+        quatf xformOp:orient = (0.9999999, -0.00011663227, 0.0004731519, 0.000030704516)
+        double xformOp:rotateX:unitsResolve = 90
+        float3 xformOp:scale = (0.095, 0.095, 0.10825205594301224)
+        double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
+        double3 xformOp:translate = (0.4841067030535622, -0.21890197380056702, 0.001788115153377608)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
+
+        over "meshes_0_" (
+            delete apiSchemas = ["PhysicsMassAPI"]
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysxCollisionAPI", "PhysxConvexHullCollisionAPI", "PhysicsMeshCollisionAPI"]
+        )
+        {
+            uniform token physics:approximation = "convexHull"
+            bool physics:collisionEnabled = 0
+
+            def Xform "Collision" (
+                doc = "Hollow ceramic shell in visual-mesh coordinates, so moving the mesh also moves its colliders."
+                prepend references = @assets/tea_cup_collision.usda@
+            )
+            {
+            }
+        }
+    }
+
+    def Camera "Camera" (
+        prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1"]
+        hide_in_stage_window = false
+        no_delete = false
+    )
+    {
+        float4[] clippingPlanes = []
+        float2 clippingRange = (0.01, 10000000)
+        float exposure = 0
+        float exposure:fStop = 5
+        float exposure:iso = 200
+        float exposure:responsivity = 1.1026709
+        float exposure:time = 0.02
+        float focalLength = 18.147562
+        float focusDistance = 400
+        float fStop = 0
+        float horizontalAperture = 20.955
+        float horizontalApertureOffset = 0
+        custom vector3d omni:kit:centerOfInterest = (0, 0, -1.5812083321510282)
+        custom float omni:rtx:autoExposure:adaptationSpeed = 3.5
+        custom bool omni:rtx:autoExposure:enabled = 0
+        custom bool omni:rtx:autoExposure:histogramClamping:enabled = 1
+        custom float omni:rtx:autoExposure:histogramClamping:maxLuminance = 100000
+        custom float omni:rtx:autoExposure:histogramClamping:minLuminance = 50
+        custom token omni:rtx:autoExposure:histogramFilter = "median"
+        custom float omni:rtx:autoExposure:whitePointScale = 10
+        token projection = "perspective"
+        uniform token purpose = "default"
+        double shutter:close = 0
+        double shutter:open = 0
+        uniform token stereoRole = "mono"
+        float verticalAperture = 15.2908
+        float verticalApertureOffset = 0
+        token visibility = "inherited"
+        float3 xformOp:rotateYXZ = (-1.919407, -9.39387e-13, -89.71401)
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (0.500843850232229, 0.08193193774028845, 1.6411762853275809)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateYXZ", "xformOp:scale"]
+    }
+}
+
+def Xform "Environment"
+{
+    quatd xformOp:orient = (1, 0, 0, 0)
+    double3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+    def DistantLight "defaultLight" (
+        prepend apiSchemas = ["ShapingAPI"]
+    )
+    {
+        float inputs:angle = 1
+        float inputs:exposure = 1.5
+        float inputs:intensity = 0
+        bool inputs:normalize = 1
+        float inputs:shaping:cone:angle = 180
+        float inputs:shaping:cone:softness
+        float inputs:shaping:focus
+        color3f inputs:shaping:focusTint
+        asset inputs:shaping:ies:file
+        custom int omni:rtx:usdluxVersion = 2505
+        quatd xformOp:orient = (0.6532814824381883, 0.2705980500730985, 0.27059805007309845, 0.6532814824381882)
+        double3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+    }
+
+    def "SoftLights"
+    {
+        def DomeLight "Ambient"
+        {
+            color3f inputs:color = (0.96, 0.98, 1)
+            float inputs:intensity = 450
+            custom int omni:rtx:usdluxVersion = 2505
+        }
+
+        def RectLight "Key"
+        {
+            color3f inputs:color = (1, 0.97, 0.93)
+            float inputs:height = 2
+            float inputs:intensity = 900
+            bool inputs:normalize = 0
+            float inputs:width = 2.5
+            custom int omni:rtx:usdluxVersion = 2505
+            matrix4d xformOp:transform = ( (0.8547875152217291, 0.5189781342417642, 0, 0), (-0.42577252194695736, 0.7012723890891062, 0.5717821227147499, -0), (0.29674241923929623, -0.4887522199235468, 0.820405512014525, 0), (1.2, -1.4000000000000001, 2.4, 1.0000000000000002) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+
+        def RectLight "Fill"
+        {
+            color3f inputs:color = (0.94, 0.97, 1)
+            float inputs:height = 2
+            float inputs:intensity = 350
+            bool inputs:normalize = 0
+            float inputs:width = 2.5
+            custom int omni:rtx:usdluxVersion = 2505
+            matrix4d xformOp:transform = ( (-0.9956342260592883, -0.09334070869305826, 0, 0), (0.07203196371025222, -0.7683409462426907, 0.6359745172024835, -0), (-0.05936231214640537, 0.6331979962283241, 0.7717100579032701, 0), (0.20000000000000007, 1.6000000000000005, 2.0000000000000004, 1.0000000000000002) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+
+def "Render" (
+    hide_in_stage_window = true
+    no_delete = true
+)
+{
+    def "OmniverseKit"
+    {
+        def "HydraTextures" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            def RenderProduct "omni_kit_widget_viewport_ViewportTexture_0" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxSettingsParticleFieldAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </World/Camera>
+                token omni:rtx:ambientOcclusion:denoiserMode = "none"
+                color3f omni:rtx:background:source:color = (0.18, 0.2, 0.23)
+                token omni:rtx:background:source:texture:textureMode = "repeatMirrored"
+                token omni:rtx:background:source:type = "color"
+                bool omni:rtx:debug:view:pixelDebug:enableFixedTextPos = 1
+                token omni:rtx:directLighting:sampledLighting:denoisingTechnique = "None"
+                bool omni:rtx:dlss:frameGeneration = 0
+                float3 omni:rtx:domeLight:rotationAxis = (0, 0, 1)
+                bool omni:rtx:indirectDiffuse:denoiser:enabled = 0
+                bool omni:rtx:material:db:syncLoads = 1
+                token omni:rtx:post:aa:op = "dlss"
+                bool omni:rtx:post:compositing:outputAlpha
+                token omni:rtx:post:dlss:execMode = "quality"
+                bool omni:rtx:post:registeredCompositing:invertColorCorrection = 1
+                bool omni:rtx:post:registeredCompositing:invertToneMap = 1
+                bool omni:rtx:pt:adaptiveSampling:filterError = 0
+                uint omni:rtx:pt:adaptiveSampling:fixedSppIterations = 2
+                int omni:rtx:pt:clampSpp = 64
+                float omni:rtx:pt:fireflyFilter:maxPerEmissiveUnexposedIntensity = 3199.9995
+                float omni:rtx:pt:fireflyFilter:maxUnexposedIntensityPerSample = 3199.9995
+                float omni:rtx:pt:fireflyFilter:maxUnexposedIntensityPerSampleDiffuse = 3199.9995
+                uint omni:rtx:pt:limits:maxBounces = 3
+                uint omni:rtx:pt:limits:maxGlossyBounces = 3
+                uint omni:rtx:pt:maxSamplesPerLaunch = 2073600
+                uint omni:rtx:pt:mgpu:maxPixelsPerRegionExponent = 12
+                int omni:rtx:pt:samplesPerIteration = 64
+                uint omni:rtx:pt:samplesPerPixel = 1
+                bool omni:rtx:reflections:denoiser:enabled = 0
+                token omni:rtx:rendermode = "RealTimePathTracing"
+                color3f omni:rtx:rt:ambientLight:color = (0.1, 0.1, 0.1)
+                bool omni:rtx:rt:demoire = 0
+                float omni:rtx:rt:directLighting:maxRayUnexposedIntensity = 6399.999
+                bool omni:rtx:rt:ecoMode:enabled
+                float omni:rtx:rt:indirectdiffuse:maxRayUnexposedIntensity = 6399.999
+                float omni:rtx:rt:inscattering:maxRTSampleUnexposedIntensity = 204799.97
+                bool omni:rtx:rt:lightcache:spatialCache:dontResolveConflicts = 1
+                float omni:rtx:rt:refractions:maxRayUnexposedIntensity = 19199.998
+                int omni:rtx:rt:sss:samples = 1
+                uint omni:rtx:rtpt:maxVolumeBounces = 15
+                float omni:rtx:rtpt:modulatingRoughnessThreshold = 0.08
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                bool omni:rtx:scene:hydra:mdlMaterialWarmup = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (1280, 720)
+            }
+
+            def RenderProduct "Replicator" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxSettingsParticleFieldAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </World/fr3/fr3_hand/rsd455/RSD455/Camera_OmniVision_OV9782_Color>
+                bool omni:rtx:material:db:syncLoads = 1
+                uint omni:rtx:pt:samplesPerPixel = 1
+                bool omni:rtx:rt:ecoMode:enabled
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (640, 480)
+            }
+
+            def RenderProduct "Replicator_01" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxSettingsParticleFieldAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </World/fr3/fr3_hand/rsd455/RSD455/Camera_Pseudo_Depth>
+                bool omni:rtx:material:db:syncLoads = 1
+                uint omni:rtx:pt:samplesPerPixel = 1
+                bool omni:rtx:rt:ecoMode:enabled
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (640, 480)
+            }
+        }
+    }
+
+    def RenderSettings "OmniverseGlobalRenderSettings" (
+        prepend apiSchemas = ["OmniRtxSettingsGlobalRtAdvancedAPI_1", "OmniRtxSettingsGlobalPtAdvancedAPI_1"]
+        no_delete = true
+    )
+    {
+        rel products = [
+            </Render/OmniverseKit/HydraTextures/omni_kit_widget_viewport_ViewportTexture_0>,
+            </Render/OmniverseKit/HydraTextures/Replicator>,
+            </Render/OmniverseKit/HydraTextures/Replicator_01>,
+        ]
+    }
+
+    def "Vars" (
+        hide_in_stage_window = true
+        no_delete = true
+    )
+    {
+        def RenderVar "LdrColor" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            uniform string sourceName = "LdrColor"
+            uniform token sourceType = "raw"
+        }
+    }
+}
+
+over "OmniverseKit_Persp" (
+    prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1"]
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (0.01, 10000000)
+    float exposure:fStop = 5
+    float exposure:iso = 200
+    float exposure:responsivity = 1.1026709
+    float exposure:time = 0.02
+    float focalLength = 18.147562
+    float focusDistance = 400
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -0.5044973441541049)
+    bool omni:rtx:autoExposure:enabled = 0
+    float3 xformOp:rotateXYZ = (49.606014, -9.450223e-13, 176.62498)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0.4705039223970246, 0.4652295472925445, 0.387789580659878)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def PhysicsScene "PhysicsScene" (
+    prepend apiSchemas = ["NewtonSceneAPI", "PhysxSceneAPI"]
+)
+{
+    bool physxScene:enableCCD = 1
+}
+
+over "OmniverseKit_Front" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (90, -1.2722219e-14, 90)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "OmniverseKit_Right" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (90, -1.41245e-30, 1.2722219e-14)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, -5, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "OmniverseKit_Top" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (-1.2722219e-14, -7.016709e-15, -90)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+def Scope "ScenePosePublisher"
+{
+    custom rel scenePoses:objects = [
+        </World/plate>,
+        </World/tea_infuser>,
+        </World/blue_ceramic_plate>,
+        </World/tea_cup>,
+    ]
+    custom double scenePoses:rateHz = 20
+}

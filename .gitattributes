@@ -1,0 +1,1 @@
+src/fr3_isaac/sim/assets/models/*.usd filter=lfs diff=lfs merge=lfs -text

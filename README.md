@@ -3,7 +3,10 @@
 ## Build
 
 ```bash
+sudo apt install git-lfs
+git lfs install
 cd ~/AssistWare
+git lfs pull
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
 ```

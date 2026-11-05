@@ -1,0 +1,1372 @@
+#usda 1.0
+
+over "World"
+{
+    def OmniGraph "ROS_ClairRGBD"
+    {
+        token evaluationMode = "Automatic"
+        token evaluator:type = "execution"
+        token fabricCacheBacking = "StageWithoutHistory"
+        int2 fileFormatVersion = (1, 9)
+        token pipelineStage = "pipelineStageSimulation"
+
+        def OmniGraphNode "Tick"
+        {
+            token node:type = "omni.graph.action.OnPlaybackTick"
+            int node:typeVersion = 2
+            custom double outputs:deltaSeconds
+            custom double outputs:frame
+            custom uint outputs:tick (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double outputs:time
+        }
+
+        def OmniGraphNode "Context"
+        {
+            custom uchar inputs:domain_id
+            custom bool inputs:useDomainIDEnvVar = 1
+            token node:type = "isaacsim.ros2.bridge.ROS2Context"
+            int node:typeVersion = 2
+            custom uint64 outputs:context
+        }
+
+        def OmniGraphNode "colorRender"
+        {
+            custom rel inputs:cameraPrim = </World/fr3/fr3_hand/rsd455/RSD455/Camera_OmniVision_OV9782_Color> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom bool inputs:enabled
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/Tick.outputs:tick>
+            custom uint inputs:height = 480
+            custom rel inputs:renderProductPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom uint inputs:width = 640
+            token node:type = "isaacsim.core.nodes.IsaacCreateRenderProduct"
+            int node:typeVersion = 3
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom token outputs:renderProductPath
+        }
+
+        def OmniGraphNode "colorImage"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairRGBD/Context.outputs:context>
+            custom bool inputs:enabled
+            custom bool inputs:enableSemanticLabels
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/colorRender.outputs:execOut>
+            custom string inputs:frameId = "fr3_clair_camera_color_optical_frame"
+            custom uint inputs:frameSkipCount = 0
+            custom string inputs:nodeNamespace = "fr3_clair/camera/color"
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </World/ROS_ClairRGBD/colorRender.outputs:renderProductPath>
+            custom bool inputs:resetSimulationTimeOnStop = 1
+            custom string inputs:semanticLabelsTopicName
+            custom string inputs:srtxCompressionType
+            custom float2 inputs:stereoOffset
+            custom string inputs:topicName = "image_raw"
+            custom token inputs:type = "rgb" (
+                allowedTokens = ["rgb", "rgb_h264", "rgb_hevc", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
+            )
+            custom bool inputs:useSystemTime = 0
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraHelper"
+            int node:typeVersion = 4
+        }
+
+        def OmniGraphNode "colorInfo"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairRGBD/Context.outputs:context>
+            custom bool inputs:enabled
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/colorRender.outputs:execOut>
+            custom string inputs:frameId = "fr3_clair_camera_color_optical_frame"
+            custom string inputs:frameIdRight
+            custom uint inputs:frameSkipCount = 0
+            custom string inputs:nodeNamespace = "fr3_clair/camera/color"
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </World/ROS_ClairRGBD/colorRender.outputs:renderProductPath>
+            custom token inputs:renderProductPathRight
+            custom bool inputs:resetSimulationTimeOnStop = 1
+            custom string inputs:topicName = "camera_info"
+            custom string inputs:topicNameRight
+            custom bool inputs:useSystemTime = 0
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraInfoHelper"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "depthRender"
+        {
+            custom rel inputs:cameraPrim = </World/fr3/fr3_hand/rsd455/RSD455/Camera_Pseudo_Depth> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom bool inputs:enabled
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/Tick.outputs:tick>
+            custom uint inputs:height = 480
+            custom rel inputs:renderProductPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom uint inputs:width = 640
+            token node:type = "isaacsim.core.nodes.IsaacCreateRenderProduct"
+            int node:typeVersion = 3
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom token outputs:renderProductPath
+        }
+
+        def OmniGraphNode "depthImage"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairRGBD/Context.outputs:context>
+            custom bool inputs:enabled
+            custom bool inputs:enableSemanticLabels
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/depthRender.outputs:execOut>
+            custom string inputs:frameId = "fr3_clair_camera_depth_optical_frame"
+            custom uint inputs:frameSkipCount = 0
+            custom string inputs:nodeNamespace = "fr3_clair/camera/depth"
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </World/ROS_ClairRGBD/depthRender.outputs:renderProductPath>
+            custom bool inputs:resetSimulationTimeOnStop = 1
+            custom string inputs:semanticLabelsTopicName
+            custom string inputs:srtxCompressionType
+            custom float2 inputs:stereoOffset
+            custom string inputs:topicName = "image_raw"
+            custom token inputs:type = "depth" (
+                allowedTokens = ["rgb", "rgb_h264", "rgb_hevc", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
+            )
+            custom bool inputs:useSystemTime = 0
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraHelper"
+            int node:typeVersion = 4
+        }
+
+        def OmniGraphNode "depthInfo"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairRGBD/Context.outputs:context>
+            custom bool inputs:enabled
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/depthRender.outputs:execOut>
+            custom string inputs:frameId = "fr3_clair_camera_depth_optical_frame"
+            custom string inputs:frameIdRight
+            custom uint inputs:frameSkipCount = 0
+            custom string inputs:nodeNamespace = "fr3_clair/camera/depth"
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </World/ROS_ClairRGBD/depthRender.outputs:renderProductPath>
+            custom token inputs:renderProductPathRight
+            custom bool inputs:resetSimulationTimeOnStop = 1
+            custom string inputs:topicName = "camera_info"
+            custom string inputs:topicNameRight
+            custom bool inputs:useSystemTime = 0
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraInfoHelper"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "depthPoints"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairRGBD/Context.outputs:context>
+            custom bool inputs:enabled
+            custom bool inputs:enableSemanticLabels
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairRGBD/depthRender.outputs:execOut>
+            custom string inputs:frameId = "fr3_clair_camera_depth_optical_frame"
+            custom uint inputs:frameSkipCount = 0
+            custom string inputs:nodeNamespace = "fr3_clair/camera/depth"
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </World/ROS_ClairRGBD/depthRender.outputs:renderProductPath>
+            custom bool inputs:resetSimulationTimeOnStop = 1
+            custom string inputs:semanticLabelsTopicName
+            custom string inputs:srtxCompressionType
+            custom float2 inputs:stereoOffset
+            custom string inputs:topicName = "points_raw"
+            custom token inputs:type = "depth_pcl" (
+                allowedTokens = ["rgb", "rgb_h264", "rgb_hevc", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
+            )
+            custom bool inputs:useSystemTime = 0
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraHelper"
+            int node:typeVersion = 4
+        }
+    }
+
+    over "fr3"
+    {
+        over "fr3_hand"
+        {
+            over "rsd455"
+            {
+                over "RSD455"
+                {
+                    custom string isaac:nameOverride = "clair_RSD455"
+
+                    over "Camera_OmniVision_OV9782_Color"
+                    {
+                        custom string isaac:nameOverride = "fr3_clair_camera_color_optical_frame"
+                    }
+
+                    over "Camera_Pseudo_Depth"
+                    {
+                        custom string isaac:nameOverride = "fr3_clair_camera_depth_optical_frame"
+                    }
+                }
+            }
+        }
+    }
+
+    def OmniGraph "ROS_ClairTF"
+    {
+        token evaluationMode = "Automatic"
+        token evaluator:type = "execution"
+        token fabricCacheBacking = "StageWithoutHistory"
+        int2 fileFormatVersion = (1, 9)
+        token pipelineStage = "pipelineStageSimulation"
+
+        def OmniGraphNode "Tick"
+        {
+            token node:type = "omni.graph.action.OnPlaybackTick"
+            int node:typeVersion = 2
+            custom double outputs:deltaSeconds
+            custom double outputs:frame
+            custom uint outputs:tick (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double outputs:time
+        }
+
+        def OmniGraphNode "Context"
+        {
+            custom uchar inputs:domain_id
+            custom bool inputs:useDomainIDEnvVar = 1
+            token node:type = "isaacsim.ros2.bridge.ROS2Context"
+            int node:typeVersion = 2
+            custom uint64 outputs:context
+        }
+
+        def OmniGraphNode "Time"
+        {
+            custom uint64 inputs:referenceTimeDenominator
+            custom int64 inputs:referenceTimeNumerator
+            custom bool inputs:resetOnStop = 1
+            token node:type = "isaacsim.core.nodes.IsaacReadSimulationTime"
+            int node:typeVersion = 1
+            custom double outputs:simulationTime
+        }
+
+        def OmniGraphNode "Compute0"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link0> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish0"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute0.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute0.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute0.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute0.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute0.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute1"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link0> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link1> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish1"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute1.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute1.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute1.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute1.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute1.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute2"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link1> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link2> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish2"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute2.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute2.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute2.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute2.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute2.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute3"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link2> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link3> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish3"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute3.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute3.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute3.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute3.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute3.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute4"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link3> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link4> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish4"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute4.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute4.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute4.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute4.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute4.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute5"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link4> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link5> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish5"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute5.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute5.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute5.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute5.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute5.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute6"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link5> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link6> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish6"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute6.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute6.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute6.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute6.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute6.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute7"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link6> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link7> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish7"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute7.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute7.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute7.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute7.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute7.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute8"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link7> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_link8> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish8"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute8.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute8.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute8.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute8.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute8.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute9"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_link8> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = </World/fr3/fr3_hand> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish9"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute9.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute9.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute9.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute9.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute9.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute10"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_hand> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = [
+                </World/fr3/fr3_leftfinger>,
+                </World/fr3/fr3_rightfinger>,
+                </World/fr3/fr3_hand_tcp>,
+                </World/fr3/fr3_hand/rsd455/RSD455>,
+            ] (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish10"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute10.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute10.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute10.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute10.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute10.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+
+        def OmniGraphNode "Compute11"
+        {
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Tick.outputs:tick>
+            custom rel inputs:parentPrim = </World/fr3/fr3_hand/rsd455/RSD455> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom rel inputs:targetPrims = [
+                </World/fr3/fr3_hand/rsd455/RSD455/Camera_OmniVision_OV9782_Color>,
+                </World/fr3/fr3_hand/rsd455/RSD455/Camera_Pseudo_Depth>,
+            ] (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            token node:type = "isaacsim.core.nodes.IsaacComputeTransformTree"
+            int node:typeVersion = 1
+            custom token[] outputs:childFrames
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom double4[] outputs:orientations
+            custom token[] outputs:parentFrames
+            custom double3[] outputs:translations
+        }
+
+        def OmniGraphNode "Publish11"
+        {
+            custom token[] inputs:childFrames
+            prepend token[] inputs:childFrames.connect = </World/ROS_ClairTF/Compute11.outputs:childFrames>
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </World/ROS_ClairTF/Context.outputs:context>
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </World/ROS_ClairTF/Compute11.outputs:execOut>
+            custom string inputs:nodeNamespace
+            custom double4[] inputs:orientations
+            prepend double4[] inputs:orientations.connect = </World/ROS_ClairTF/Compute11.outputs:orientations>
+            custom token[] inputs:parentFrames
+            prepend token[] inputs:parentFrames.connect = </World/ROS_ClairTF/Compute11.outputs:parentFrames>
+            custom rel inputs:parentPrim (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom bool inputs:staticPublisher = 0
+            custom rel inputs:targetPrims (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom double inputs:timeStamp
+            prepend double inputs:timeStamp.connect = </World/ROS_ClairTF/Time.outputs:simulationTime>
+            custom string inputs:topicName = "/tf"
+            custom double3[] inputs:translations
+            prepend double3[] inputs:translations.connect = </World/ROS_ClairTF/Compute11.outputs:translations>
+            token node:type = "isaacsim.ros2.bridge.ROS2PublishTransformTree"
+            int node:typeVersion = 1
+        }
+    }
+}
