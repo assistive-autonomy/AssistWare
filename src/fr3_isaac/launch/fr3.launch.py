@@ -61,7 +61,10 @@ def _bringup(context):
     if not config.is_file():
         raise RuntimeError(f"FR3 bringup configuration was not found: {config}")
     executable = Path(get_package_prefix("fr3_isaac")) / "lib" / "fr3_isaac" / "fr3_node"
-    cmd = [str(python_sh), str(executable), "bringup", "--config", str(config)]
+    cmd = [str(python_sh)]
+    if LaunchConfiguration("f2g").perform(context).lower() == "true":
+        cmd.append(str(Path(get_package_share_directory("f2g")) / "run_fr3_f2g.py"))
+    cmd.extend([str(executable), "bringup", "--config", str(config)])
     scene = LaunchConfiguration("scene").perform(context)
     if scene:
         cmd.extend(["--scene", str(Path(scene).expanduser().resolve())])
@@ -123,6 +126,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "headless", default_value="false", choices=["true", "false"],
             description="Run Isaac Sim without its graphical window.",
+        ),
+        DeclareLaunchArgument(
+            "f2g", default_value="false", choices=["true", "false"],
+            description="Start the F2G camera client; its pose server must already be running.",
         ),
         DeclareLaunchArgument(
             "ros_domain_id", default_value=EnvironmentVariable("ROS_DOMAIN_ID", default_value="0"),

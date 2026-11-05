@@ -1,0 +1,95 @@
+F2G-Pose live object estimation (Isaac Sim 6.1/6.2)
+
+1. Check the local GPU worker:
+   curl -s http://127.0.0.1:8765/health
+   Reuse it when ready and batch_supported are both true. If it is not running:
+   bash /home/farhad/AssistWare/src/F2G/start_server.sh
+   Wait for READY and keep that terminal open. After reboot, start it again.
+   Use this project server, which supports /predict_batch for All three.
+   The installer launcher in f2g_pose_work starts an older single-object worker;
+   stop it with Ctrl+C before starting the project server on the same port.
+
+2. Start Isaac with the world and ROS 2 setup:
+   cd /home/farhad/AssistWare
+   source /opt/ros/jazzy/setup.bash
+   source install/setup.bash
+   ros2 launch fr3_isaac fr3.launch.py f2g:=true
+   Wait for FR3 READY. The flag starts the client using the external server.
+   For an already running world, open Window > Script Editor and run:
+
+   import runpy; runpy.run_path("/home/farhad/AssistWare/src/F2G/isaac_f2g_live.py", run_name="__main__")
+
+   Alternatively open launch_isaac_f2g.py in the Script Editor and run it.
+   Use the complete line above with the current /home/farhad/AssistWare/src path,
+   starting at column 1, and run the whole line.
+
+3. Camera dropdown: Camera keeps the original /World/Camera view (640x467).
+   Clair uses the attached D455 colour view with aligned metre Z-depth and
+   masks (640x480); ROS camera publishers are left running unchanged. Both
+   inputs use the same multi-object model, weights and batched inference.
+   Clair's rendered camera pose is captured with the images for world conversion.
+   Switching cameras clears old results and replaces only F2G's own sensor.
+   All three (default) shows tea_cup, tea_infuser and blue_ceramic_plate
+   together: cyan, magenta and orange boxes/masks respectively. Each group
+   shares one RGB-D capture; three separate masks go into one model batch.
+   The dropdown also selects any one object. One camera sensor is reused.
+   The F2G-Pose window displays the image actually used for each result:
+   coloured object masks/boxes, red/green/blue XYZ axes, world positions,
+   inference time and update rate. Single-object mode also shows camera
+   positions and dimensions.
+   Start / resume resets calibration after repositioning the fixed Camera.
+   Pause freezes the last estimate. Save sample writes frame.npz and pose.json
+   under /home/farhad/AssistWare/src/F2G/outputs/isaac-<object>-<timestamp>.
+   All-three samples store one RGB/depth/K plus masks[3,H,W] and target_paths;
+   pose.json contains an objects dictionary keyed by object prim path.
+
+Latest full 6D result from the Script Editor:
+   import builtins; print(builtins.F2G_LIVE.latest_result)
+Latest estimates keyed by object path (same capture in All three mode):
+   print(builtins.F2G_LIVE.latest_results)
+Release the capture resources and close its window:
+   import builtins; builtins.F2G_LIVE.close()
+
+Camera: selectable /World/Camera or the Clair D455, RGB + aligned metre Z-depth.
+Target mask: simulator instance segmentation of the selected object.
+F2G receives RGB, depth, K and mask, never the simulator's object pose.
+T_cam_obj is object-to-optical-camera (+X right, +Y down, +Z forward).
+T_world_obj is object-to-world, metres. Orientations use F2G's canonical
+object axes, which do not have to match the imported USD asset's pivot/axes.
+The mask comes from the simulator; this is not a real-camera segmentation pipeline.
+
+The client makes no robot commands, model/dependency changes or scene Save().
+Its camera/semantic edits are temporary. Isaac also creates a temporary native
+/Render product; close() releases that product and its render-settings target.
+Keep Camera fixed during inference; Clair supports wrist motion using its
+rendered camera transform. This client does not control the robot.
+
+File layout
+   /home/farhad/AssistWare/src/F2G/
+      isaac_f2g_live.py       Isaac capture, inference client and display
+      launch_isaac_f2g.py     Script Editor launcher with workspace-path fallback
+      f2g_pose_server.py      Local inference HTTP server
+      f2g_batch.py            Batched inference adapter; installed model unchanged
+      start_server.sh         Starts the server with the tested external environment
+      activate_f2g.sh         Activates that external environment
+      tests/                  Payload, batching and capture checks
+      outputs/                Created when saving captures and pose results
+      LIVE_ISAAC.txt          These instructions
+
+Speed defaults: one warmed inference thread, one 3-object GPU batch,
+FP16 RADIO features with FP32/TF32 pose network, parallel preprocessing,
+and a latest-frame-only client pipeline. Original model weights are unchanged.
+Previously verified in the source project (2026-10-29): both cameras returned all three
+object poses for three completed frames each in Isaac Sim 6.2 on the RTX 5080.
+Saved batches took approximately 83 ms (Camera) and 95 ms (Clair) for inference;
+these timings do not include the full capture/display update cycle.
+Historical logs, outputs and backups were not copied into AssistWare.
+
+Large files deliberately remain outside the workspace, unchanged:
+   $F2G_ROOT/.venv/          Python/PyTorch/CUDA dependencies
+   $F2G_ROOT/F2G-Pose/       Repository, weights, RADIO and examples
+F2G_ROOT defaults to ~/f2g_pose_work when installed, otherwise ~/f2g_pose_home.
+Installer logs and examples remain under that external installation.
+The workspace is /home/farhad/AssistWare; use the paths above after migration.
+F2G_ROOT can override the installation root.
+Isaac Sim and the CUDA Toolkit remain installed in their existing locations.
