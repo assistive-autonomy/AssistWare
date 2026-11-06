@@ -105,6 +105,7 @@ def _bringup(context):
                 "camera_topic": "/f2g/camera/image_raw",
                 "clair_topic": "/f2g/clair/image_raw",
                 "display": ParameterValue(LaunchConfiguration("segmenter_display"), value_type=bool),
+                "keep_running_on_close": True,
             })
             segmentation.append(Node(
                 executable=str(node_executable), name=executable_name,

@@ -32,8 +32,7 @@ ros2 launch sam2_segmentation sam2.launch.py
 
 Draw a box around the **cup**, then the **infuser**, in each camera view.
 **Enter** accepts, **C** skips an object, **R** redraws boxes, **Q** quits.
-Box selection opens first. Compiled SAM then warms up on real images;
-the first masks can take several minutes on a cold compilation cache.
+Compilation is disabled by default so masks start promptly after box selection.
 SAM's video predictor remembers each object and follows it across frames as the
 camera or object moves. Each camera has separate memory; both share one model.
 Use **R** to reinitialize if tracking is lost after occlusion or leaving view.
@@ -43,6 +42,8 @@ Each is a `mono8` image (0 background, 255 object), with the source size and hea
 For F2G, use `ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=sam`
 instead of the standalone launch. It starts SAM and supplies F2G's exact RGB
 captures, keeping returned masks aligned with depth and camera pose.
+In this combined launch, **Q** or closing the SAM preview hides it while masks
+continue publishing. **Ctrl+C** in the launch terminal stops the full pipeline.
 
 For saved boxes, edit `config/sam2.yaml`: two `[x,y,width,height]` boxes per camera,
 cup first. Pass `params_file:=/absolute/path/sam2.yaml` for another config, or
@@ -50,4 +51,6 @@ cup first. Pass `params_file:=/absolute/path/sam2.yaml` for another config, or
 actual speed depends on GPU load. Only the current RGB frame and a bounded recent
 tracking history are kept. No video is recorded.
 Headless mode needs fresh saved boxes after a simulation restart or image-size change.
-Set `compile_model: false` to disable compilation, or `log_performance: true` for timing logs.
+Set `log_performance: true` for timing logs. Optional `compile_model: true` can
+improve steady-state speed, but cold compilation can block the window and masks
+for several minutes after drawing boxes.

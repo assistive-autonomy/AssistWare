@@ -54,6 +54,8 @@ External segmenters estimate **cup + infuser** only, with no Isaac mask fallback
 They segment F2G's RGB captures and return masks with matching headers; the client
 reuses each capture's exact depth, calibration and render-time camera pose.
 Ctrl+C stops Isaac and its selected segmenter together. The server stays separate.
+Closing the segmenter preview or pressing Q hides the preview without stopping
+its mask stream. Keep the combined launch and F2G server terminals running.
 For saved boxes/headless segmentation, pass `segmenter_params_file:=/path/config.yaml`
 and `segmenter_display:=false` (see the selected package's README).
 

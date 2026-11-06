@@ -80,7 +80,7 @@ MAX_REQUEST_HZ = 10.0
 SERVER_URL = "http://127.0.0.1:8765"
 ANNOTATORS = ["rgb", "distance_to_image_plane", "instance_segmentation"]
 ANNOTATOR_PARAMS = {"instance_segmentation": {"colorize": False}}
-VERSION = "1.9"
+VERSION = "1.10"
 MASK_SOURCES = {"isaac": "Isaac Sim instance segmentation",
                 "sam": "SAM 2.1", "yolo": "YOLOE-26"}
 INTEGRATION_DIR = Path(__file__).resolve().parent
@@ -448,6 +448,7 @@ class LivePoseClient:
         self._next_capture = 0.0
         self._last_log = 0.0
         self._last_wait_log = 0.0
+        self._last_mask_received = 0.0
         self._arrivals = deque(maxlen=30)
         self._last_frame = None
         self.latest_result = None
@@ -542,6 +543,7 @@ class LivePoseClient:
     def _discard_pending(self):
         with self._condition:
             self._pending_frame = self._completed = None
+        self._last_mask_received = 0.0
         bridge = getattr(self, "_mask_bridge", None)
         if bridge is not None:
             bridge.clear()
@@ -743,7 +745,13 @@ class LivePoseClient:
             return
         received = self._mask_bridge.poll(self.camera_name.lower(), self._selected_paths())
         if received is None:
+            source = MASK_SOURCES[self.segmenter]
+            if not self._mask_bridge.publishers_present(self.camera_name.lower(), self._selected_paths()):
+                self._set_status(f"Waiting for {source} to connect. If it was stopped, restart the combined launch.")
+            elif time.perf_counter()-self._last_mask_received > 2:
+                self._set_status(f"Waiting for new {source} masks. Draw object boxes if prompted; keep segmentation running.")
             return
+        self._last_mask_received = time.perf_counter()
         frame, masks = received
         targets, skipped = external_observations(masks, frame["depth"], self._selected_paths())
         if not targets:
@@ -897,9 +905,6 @@ class LivePoseClient:
                                      time.perf_counter())
             if self.segmenter != "isaac":
                 self._mask_bridge.submit(self.camera_name.lower(), frame)
-                if self.latest_result is None and healthy:
-                    self._set_status(f"Waiting for {MASK_SOURCES[self.segmenter]} masks. "
-                                     "Draw cup and infuser boxes in the segmenter window.")
                 continue
             if not healthy:
                 self._set_status("Camera ready. Waiting for the F2G server; start it in another terminal.")

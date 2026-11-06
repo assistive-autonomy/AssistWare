@@ -31,6 +31,7 @@ class ExternalSegmenterTests(unittest.TestCase):
         client._condition = threading.Condition()
         client._generation, client._pending_frame = 7, None
         client._set_status = Mock()
+        client.latest_result, client._last_mask_received = None, 0.0
         client.K = np.array([[32, 0, 8], [0, 31, 6], [0, 0, 1]], dtype=np.float32)
         client.stage = object()
         client.UsdGeom = SimpleNamespace(GetStageMetersPerUnit=lambda _: 1.)
@@ -132,7 +133,8 @@ class ExternalSegmenterTests(unittest.TestCase):
                     frame = self.captured_frame(client)
                     empty = {path: np.zeros((12, 16), np.uint8) for path in (CUP, INFUSER)}
                     client._mask_bridge = SimpleNamespace(poll=Mock(
-                        return_value=(frame, empty) if returned else None))
+                        return_value=(frame, empty) if returned else None),
+                        publishers_present=Mock(return_value=False))
                     client.sensor.get_data = Mock(side_effect=AssertionError("No recapture/fallback."))
                     with patch.object(live, "target_observations", side_effect=AssertionError(
                             "No simulator fallback.")):
@@ -140,6 +142,51 @@ class ExternalSegmenterTests(unittest.TestCase):
                     self.assertIsNone(client._pending_frame)
                     self.assertNotIn("targets", frame)
                     client.sensor.get_data.assert_not_called()
+
+    def test_missing_producer_status_is_distinct_from_waiting_for_live_masks(self):
+        client, _ = self.make_client('sam')
+        client._mask_bridge = SimpleNamespace(poll=Mock(return_value=None),
+                                             publishers_present=Mock(return_value=False))
+        client._receive_masks()
+        self.assertIn('restart the combined launch', client._set_status.call_args.args[0])
+        client._mask_bridge.publishers_present.return_value = True
+        client._receive_masks()
+        self.assertIn('Draw object boxes', client._set_status.call_args.args[0])
+        self.assertIsNone(client._pending_frame)
+
+    def test_fresh_masks_keep_status_between_arrivals_before_first_pose(self):
+        for server_ready in (False, True):
+            with self.subTest(server_ready=server_ready):
+                client, _ = self.make_client('yolo')
+                frame = self.captured_frame(client)
+                client._provider = Mock()
+                client._mask_bridge = SimpleNamespace(
+                    poll=Mock(side_effect=[(frame, self.masks()), None, None]),
+                    publishers_present=Mock(return_value=True))
+                with patch.object(live.time, 'perf_counter', return_value=100.):
+                    client._receive_masks(server_ready=server_ready)
+                if not server_ready:
+                    self.assertIn('Waiting for the F2G server', client._set_status.call_args.args[0])
+                client._set_status.reset_mock()
+                with patch.object(live.time, 'perf_counter', return_value=101.):
+                    client._receive_masks(server_ready=server_ready)
+                client._set_status.assert_not_called()
+                self.assertIsNone(client.latest_result)
+                with patch.object(live.time, 'perf_counter', return_value=103.):
+                    client._receive_masks(server_ready=server_ready)
+                self.assertIn('Waiting for new', client._set_status.call_args.args[0])
+
+    def test_discarded_capture_generation_does_not_keep_old_mask_freshness(self):
+        client, _ = self.make_client('sam')
+        client.latest_result = object()
+        client._last_mask_received = 100.
+        client._mask_bridge = SimpleNamespace(
+            clear=Mock(), poll=Mock(return_value=None), publishers_present=Mock(return_value=True))
+        client._discard_pending()
+        with patch.object(live.time, 'perf_counter', return_value=101.):
+            client._receive_masks()
+        self.assertIn('Waiting for new', client._set_status.call_args.args[0])
+        client._mask_bridge.clear.assert_called_once_with()
 
     def test_single_and_batch_predictions_preserve_mask_source_and_rgb_header(self):
         for segmenter in ("sam", "yolo"):
@@ -206,7 +253,8 @@ class ExternalSegmenterTests(unittest.TestCase):
                     return None
 
                 bridge = SimpleNamespace(clear=Mock(side_effect=waiting_masks.clear),
-                                         poll=Mock(side_effect=poll))
+                                         poll=Mock(side_effect=poll),
+                                         publishers_present=Mock(return_value=True))
                 client._mask_bridge = None if segmenter == "isaac" else bridge
                 ticks = 0
 

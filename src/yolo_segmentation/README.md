@@ -37,6 +37,8 @@ frame IDs are preserved. An undetected or skipped object produces an empty mask.
 For F2G, use `ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=yolo`
 instead of the standalone launch. It starts YOLO and supplies F2G's exact RGB
 captures, so each mask stays aligned with its captured depth and camera pose.
+In this combined launch, **Q** or closing the YOLO preview hides it while masks
+continue publishing. **Ctrl+C** in the launch terminal stops the full pipeline.
 
 Optional settings are in `config/yolo.yaml`. Saved boxes use cup XYWH, then infuser
 XYWH. Use `params_file:=/absolute/path/yolo.yaml` and `display:=false` for headless

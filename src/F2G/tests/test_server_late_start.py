@@ -31,6 +31,7 @@ class LateServerTests(unittest.TestCase):
         client._last_sim_time = client._last_renderer_id = None
         client._next_capture = 0.
         client._last_log = client._last_wait_log = float("inf")
+        client._last_mask_received = 0.0
         client._arrivals = deque()
         client.camera_name, client.camera_path = "Camera", live.CAMERAS["Camera"]
         client.target_paths, client.target_path = (CUP, INFUSER), live.ALL_TARGETS
@@ -74,6 +75,7 @@ class LateServerTests(unittest.TestCase):
 
         client._mask_bridge = SimpleNamespace(submit=Mock(side_effect=submit),
                                              poll=Mock(side_effect=poll),
+                                             publishers_present=Mock(return_value=True),
                                              clear=Mock(side_effect=waiting_masks.clear))
         client._setup_sensor = Mock(side_effect=lambda: setattr(client, "sensor", object()))
         client._capture = Mock(side_effect=capture)

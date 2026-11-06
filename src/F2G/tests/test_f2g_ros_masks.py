@@ -209,6 +209,12 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.bridge.poll("camera", ("/World/blue_ceramic_plate",))
 
+    def test_mask_producer_disconnection_is_reported_for_requested_camera(self):
+        self.node.count_publishers.side_effect = lambda topic: int(topic == '/yolo/camera/tea_cup/mask')
+        self.assertTrue(self.bridge.publishers_present('camera', (CUP,)))
+        self.assertFalse(self.bridge.publishers_present('camera', (CUP, INFUSER)))
+        self.assertFalse(self.bridge.publishers_present('clair', (CUP,)))
+
 
 @unittest.skipUnless(os.environ.get("F2G_TEST_ROS") == "1", "Set F2G_TEST_ROS=1 with ROS sourced.")
 class RosLoopbackTests(unittest.TestCase):

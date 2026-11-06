@@ -69,6 +69,7 @@ class RosMaskBridge:
             for camera in CAMERAS
         }
         prefix = "sam2" if segmenter == "sam" else "yolo"
+        self._mask_prefix = prefix
         self._subscriptions = [
             self._node.create_subscription(
                 Image, f"/{prefix}/{camera}/{path.rsplit('/', 1)[1]}/mask",
@@ -145,6 +146,12 @@ class RosMaskBridge:
                         break
                 return entry["frame"], {path: entry["masks"][path] for path in paths}
         return None
+
+    def publishers_present(self, camera, paths):
+        """Whether every requested mask topic currently has a live producer."""
+        return all(self._node.count_publishers(
+            f"/{self._mask_prefix}/{camera}/{path.rsplit('/', 1)[1]}/mask") > 0
+                   for path in paths)
 
     def clear(self):
         self._generation += 1

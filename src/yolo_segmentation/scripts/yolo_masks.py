@@ -31,7 +31,7 @@ class YoloNode(Node):
         root = Path(os.environ.get('YOLO_ROOT', str(Path.home()/'yolo_home')))
         model = os.environ.get('YOLO_CHECKPOINT', str(root/'checkpoints/yoloe-26m-seg.pt'))
         defaults = dict(model=model, image_size=640, confidence=.20, rate_hz=15.0,
-                        display=True, log_performance=False,
+                        display=True, log_performance=False, keep_running_on_close=False,
                         camera_topic='/fr3_camera/color/image_raw',
                         clair_topic='/fr3_clair/camera/color/image_raw',
                         camera_boxes=[0]*8, clair_boxes=[0]*8,
@@ -39,6 +39,9 @@ class YoloNode(Node):
         for name, value in defaults.items():
             self.declare_parameter(name, value)
         self.display = self.get_parameter('display').value
+        self.keep_running_on_close = self.get_parameter('keep_running_on_close').value
+        self.preview_visible = self.display
+        self._preview_windows = set()
         self.log_performance = self.get_parameter('log_performance').value
         rate = float(self.get_parameter('rate_hz').value)
         if not np.isfinite(rate) or rate <= 0:
@@ -72,7 +75,8 @@ class YoloNode(Node):
         self.stats = {camera: [0, 0.] for camera in CAMERAS}
         self.stats_since = time.perf_counter()
         self.timer = self.create_timer(1/(2*rate), self.process_frame)
-        self.get_logger().info('Ready. Draw cup, then infuser, in each view. R redraws; Q quits.'
+        self.get_logger().info(('Ready. Draw cup, then infuser, in each view. R redraws; Q '
+                               + ('hides preview.' if self.keep_running_on_close else 'quits.'))
                                if any(boxes is None for boxes in self.boxes.values())
                                else 'Ready. Using saved reference boxes.')
 
@@ -86,18 +90,49 @@ class YoloNode(Node):
             x, y, w, h = cv2.selectROI('YOLO '+camera, prompt, False, False)
             boxes.append(np.array([x, y, x+w, y+h], dtype=np.float32)
                          if w > 0 and h > 0 else None)
+        if not self.preview_visible:
+            try:
+                cv2.destroyWindow('YOLO '+camera)
+            except cv2.error:
+                pass
         return boxes
+
+    def _hide_preview(self):
+        if not self.preview_visible:
+            return
+        self.preview_visible = False
+        for window in self._preview_windows:
+            try:
+                cv2.destroyWindow(window)
+            except cv2.error:
+                pass
+        self._preview_windows.clear()
+        self.get_logger().info('Preview hidden; masks continue. Ctrl+C in launch stops segmentation.')
+
+    def _preview_closed(self):
+        for window in self._preview_windows:
+            try:
+                if cv2.getWindowProperty(window, cv2.WND_PROP_VISIBLE) < 1:
+                    return True
+            except cv2.error:
+                return True
+        return False
 
     def process_frame(self):
         if self.display:
             key = cv2.waitKey(1) & 255
+            if self.keep_running_on_close and self.preview_visible and self._preview_closed():
+                self._hide_preview()
             if key in (ord('r'), ord('R')):
                 self.boxes = {camera: None for camera in CAMERAS}
                 self.references = {camera: None for camera in CAMERAS}
                 self.segmenter.reset()
             elif key in (ord('q'), ord('Q')):
-                rclpy.shutdown()
-                return
+                if self.keep_running_on_close:
+                    self._hide_preview()
+                else:
+                    rclpy.shutdown()
+                    return
         message = None
         for _ in CAMERAS:
             camera = CAMERAS[self.next_camera]
@@ -123,14 +158,16 @@ class YoloNode(Node):
             output = self.bridge.cv2_to_imgmsg(mask.astype(np.uint8)*255, encoding='mono8')
             output.header = message.header
             publisher.publish(output)
-        if self.display:
+        if self.preview_visible:
             overlay = bgr.copy()
             for mask, color in zip(masks, COLORS):
                 overlay[mask] = color
             preview = cv2.addWeighted(bgr, .6, overlay, .4, 0)
-            cv2.putText(preview, 'R: new reference boxes   Q: quit', (8, 24),
+            hint = 'R: new reference boxes   Q: ' + ('hide preview' if self.keep_running_on_close else 'quit')
+            cv2.putText(preview, hint, (8, 24),
                         cv2.FONT_HERSHEY_SIMPLEX, .5, (0, 255, 255), 1)
             cv2.imshow('YOLO '+camera, preview)
+            self._preview_windows.add('YOLO '+camera)
         now = time.perf_counter()
         if self.log_performance and now-self.stats_since >= 5:
             for name, (count, milliseconds) in self.stats.items():

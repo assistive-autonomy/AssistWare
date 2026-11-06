@@ -44,11 +44,14 @@ class Sam2Masks(Node):
         defaults = dict(camera_topic='/fr3_camera/color/image_raw',
                         clair_topic='/fr3_clair/camera/color/image_raw',
                         checkpoint=checkpoint, display=True, rate_hz=15.0,
-                        compile_model=True, log_performance=False,
+                        compile_model=False, log_performance=False, keep_running_on_close=False,
                         camera_boxes=[0]*8, clair_boxes=[0]*8)
         for name, value in defaults.items():
             self.declare_parameter(name, value)
         self.display = self.get_parameter('display').value
+        self.keep_running_on_close = self.get_parameter('keep_running_on_close').value
+        self.preview_visible = self.display
+        self._preview_windows = set()
         self.log_performance = self.get_parameter('log_performance').value
         rate = float(self.get_parameter('rate_hz').value)
         if not np.isfinite(rate) or rate <= 0:
@@ -107,18 +110,49 @@ class Sam2Masks(Node):
             x, y, w, h = cv2.selectROI('SAM2 '+camera, prompt, False, False)
             boxes.append(np.array([x, y, x+w, y+h], dtype=np.float32)
                          if w > 0 and h > 0 else None)
+        if not self.preview_visible:
+            try:
+                cv2.destroyWindow('SAM2 '+camera)
+            except cv2.error:
+                pass
         return boxes
+
+    def _hide_preview(self):
+        if not self.preview_visible:
+            return
+        self.preview_visible = False
+        for window in self._preview_windows:
+            try:
+                cv2.destroyWindow(window)
+            except cv2.error:
+                pass
+        self._preview_windows.clear()
+        self.get_logger().info('Preview hidden; masks continue. Ctrl+C in launch stops segmentation.')
+
+    def _preview_closed(self):
+        for window in self._preview_windows:
+            try:
+                if cv2.getWindowProperty(window, cv2.WND_PROP_VISIBLE) < 1:
+                    return True
+            except cv2.error:
+                return True
+        return False
 
     def process_frame(self):
         if self.display:
             key = cv2.waitKey(1) & 255
+            if self.keep_running_on_close and self.preview_visible and self._preview_closed():
+                self._hide_preview()
             if key in (ord('r'), ord('R')):
                 self.boxes = {name: None for name in CAMERAS}
                 for tracker in self.trackers.values():
                     tracker.reset()
             elif key in (ord('q'), ord('Q')):
-                rclpy.shutdown()
-                return
+                if self.keep_running_on_close:
+                    self._hide_preview()
+                else:
+                    rclpy.shutdown()
+                    return
         message = None
         for _ in CAMERAS:
             camera = CAMERAS[self.next_camera]
@@ -150,11 +184,12 @@ class Sam2Masks(Node):
             self.boxes[camera] = self.select_boxes(camera, cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
         if self._compile_notice:
             self.get_logger().info('Compiling SAM on real frames; initial masks can take several minutes...')
-            if self.display:
+            if self.preview_visible:
                 preview = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                 cv2.putText(preview, 'Compiling SAM; first masks may take a few minutes',
                             (8, 24), cv2.FONT_HERSHEY_SIMPLEX, .5, (0, 255, 255), 1)
                 cv2.imshow('SAM2 '+camera, preview)
+                self._preview_windows.add('SAM2 '+camera)
                 cv2.waitKey(1)
             self._compile_notice = False
         started = time.perf_counter()
@@ -166,15 +201,17 @@ class Sam2Masks(Node):
             output = self.bridge.cv2_to_imgmsg(mask.astype(np.uint8)*255, encoding='mono8')
             output.header = message.header
             publisher.publish(output)
-        if self.display:
+        if self.preview_visible:
             preview = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
             overlay = preview.copy()
             for mask, color in zip(masks, COLORS):
                 overlay[mask] = color
             preview = cv2.addWeighted(preview, .6, overlay, .4, 0)
-            cv2.putText(preview, 'R: reselect boxes   Q: quit', (8, 24),
+            hint = 'R: reselect boxes   Q: ' + ('hide preview' if self.keep_running_on_close else 'quit')
+            cv2.putText(preview, hint, (8, 24),
                         cv2.FONT_HERSHEY_SIMPLEX, .5, (0, 255, 255), 1)
             cv2.imshow('SAM2 '+camera, preview)
+            self._preview_windows.add('SAM2 '+camera)
         now = time.perf_counter()
         if self.log_performance and now-self.stats_since >= 5:
             for name, (count, milliseconds) in self.stats.items():

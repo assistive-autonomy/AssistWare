@@ -3,7 +3,7 @@ sam2_masks:
     camera_topic: /fr3_camera/color/image_raw
     clair_topic: /fr3_clair/camera/color/image_raw
     rate_hz: 15.0
-    compile_model: true
+    compile_model: false
     log_performance: false
     display: true
     # Two XYWH boxes: tea_cup, then tea_infuser. Zero means select in the window.
