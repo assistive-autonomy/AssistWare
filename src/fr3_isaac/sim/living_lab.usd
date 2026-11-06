@@ -64,7 +64,8 @@
     metersPerUnit = 1
     startTimeCode = 0
     subLayers = [
-        @clair_camera_ros.usda@
+        @clair_camera_ros.usda@,
+        @fixed_camera_ros.usda@
     ]
     timeCodesPerSecond = 60
     upAxis = "Z"
@@ -254,7 +255,7 @@ def Xform "World"
                         float focalLength = 7.270035
                         float focusDistance = 0.5
                         bool omni:kit:cameraLock = 0
-                        float omni:sensor:tickRate = 15
+                        float omni:sensor:tickRate = 0
                         float verticalAperture = 2.922
                         quatd xformOp:orient = (0.5000000000000001, -0.5, 0.5, -0.49999999999999994)
                         double3 xformOp:scale = (1, 0.9999989867210388, 1)
@@ -451,7 +452,6 @@ def Xform "World"
         double3 xformOp:scale = (0.45, 0.45, 0.02)
         double3 xformOp:translate = (0.36905, -0.06544, -0.008175875817555878)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
     }
 
     def Mesh "release_tea_cup"
@@ -462,7 +462,7 @@ def Xform "World"
         point3f[] points = [(-0.001, -0.001, 0.001), (0.001, -0.001, 0.001), (-0.001, 0.001, 0.001), (0.001, 0.001, 0.001), (-0.001, -0.001, -0.001), (0.001, -0.001, -0.001), (-0.001, 0.001, -0.001), (0.001, 0.001, -0.001)]
         uniform token subdivisionScheme = "none"
         token visibility = "invisible"
-        double3 xformOp:translate = (0.36905, -0.06544, 0.0028241241824441222)
+        double3 xformOp:translate = (0.36905, -0.06544, 0.002824124182444122)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 
@@ -491,7 +491,7 @@ def Xform "World"
         bool physxRigidBody:enableCCD = 1
         quatf xformOp:orient = (1, 0, 0, 0)
         double xformOp:rotateX:unitsResolve = 90
-        float3 xformOp:scale = (0.13939875364303589, 0.13923421502113342, 0.17357014119625092)
+        float3 xformOp:scale = (0.13939875, 0.13923422, 0.17357014)
         double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
         double3 xformOp:translate = (0.5558269065434961, 0.1295842908104604, 0.014411351739006269)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
@@ -513,9 +513,9 @@ def Xform "World"
     {
         quatf xformOp:orient = (1, 0, 0, 0)
         double xformOp:rotateX:unitsResolve = 90
-        float3 xformOp:scale = (1.7611165046691895, 1.9601266384124756, 1.8681057691574097)
+        float3 xformOp:scale = (1.7611165, 1.9601266, 1.8681058)
         double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
-        double3 xformOp:translate = (0.6624999959816524, -0.3415000084248895, -0.92177282057846466)
+        double3 xformOp:translate = (0.6624999959816524, -0.3415000084248895, -0.9217728205784647)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
 
         over "meshes_0_" (
@@ -534,12 +534,12 @@ def Xform "World"
         float3[] extent = [(-0.5, -0.5, 0), (0.5, 0.5, 0)]
         int[] faceVertexCounts = [4]
         int[] faceVertexIndices = [0, 1, 3, 2]
-        uniform token physics:approximation = "none"
-        bool physics:collisionEnabled = 1
         rel material:binding = </World/Looks/GroundNeutral>
         normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
             interpolation = "faceVarying"
         )
+        uniform token physics:approximation = "none"
+        bool physics:collisionEnabled = 1
         point3f[] points = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (-0.5, 0.5, 0), (0.5, 0.5, 0)]
         color3f[] primvars:displayColor = [(0.22, 0.24, 0.27)] (
             interpolation = "constant"
@@ -568,9 +568,9 @@ def Xform "World"
         bool physxRigidBody:enableCCD = 1
         quatf xformOp:orient = (0.9999999, -0.00011663227, 0.0004731519, 0.000030704516)
         double xformOp:rotateX:unitsResolve = 90
-        float3 xformOp:scale = (0.095, 0.095, 0.10825205594301224)
+        float3 xformOp:scale = (0.095, 0.095, 0.108252056)
         double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
-        double3 xformOp:translate = (0.4841067030535622, -0.21890197380056702, 0.001788115153377608)
+        double3 xformOp:translate = (0.4841067030535622, -0.21890197380056703, 0.001788115153377608)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
 
         over "meshes_0_" (
@@ -608,7 +608,7 @@ def Xform "World"
         float fStop = 0
         float horizontalAperture = 20.955
         float horizontalApertureOffset = 0
-        custom vector3d omni:kit:centerOfInterest = (0, 0, -1.5812083321510282)
+        custom vector3d omni:kit:centerOfInterest = (0, 0, -0.6192025186067202)
         custom float omni:rtx:autoExposure:adaptationSpeed = 3.5
         custom bool omni:rtx:autoExposure:enabled = 0
         custom bool omni:rtx:autoExposure:histogramClamping:enabled = 1
@@ -624,9 +624,9 @@ def Xform "World"
         float verticalAperture = 15.2908
         float verticalApertureOffset = 0
         token visibility = "inherited"
-        float3 xformOp:rotateYXZ = (-1.919407, -9.39387e-13, -89.71401)
+        float3 xformOp:rotateYXZ = (38.772324, -1.2172251e-12, -169.2695)
         float3 xformOp:scale = (1, 1, 1)
-        double3 xformOp:translate = (0.500843850232229, 0.08193193774028845, 1.6411762853275809)
+        double3 xformOp:translate = (0.25364121601010053, 0.39376515858297095, 0.6223137852725745)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateYXZ", "xformOp:scale"]
     }
 }
@@ -766,11 +766,17 @@ def "Render" (
             )
             {
                 rel camera = </World/fr3/fr3_hand/rsd455/RSD455/Camera_OmniVision_OV9782_Color>
+                custom string ogPostProcessPath = "/Render/OmniverseKit/HydraTextures/Replicator/PostRender"
                 bool omni:rtx:material:db:syncLoads = 1
+                int omni:rtx:pt:clampSpp = 64
+                int omni:rtx:pt:samplesPerIteration = 64
                 uint omni:rtx:pt:samplesPerPixel = 1
                 bool omni:rtx:rt:ecoMode:enabled
                 bool omni:rtx:scene:hydra:materialSyncLoads = 1
-                rel orderedVars = </Render/Vars/LdrColor>
+                rel orderedVars = [
+                    </Render/Vars/LdrColorSD>,
+                    </Render/Vars/LdrColor>,
+                ]
                 custom bool overrideClipRange = 0
                 uniform int2 resolution = (640, 480)
             }
@@ -782,13 +788,41 @@ def "Render" (
             )
             {
                 rel camera = </World/fr3/fr3_hand/rsd455/RSD455/Camera_Pseudo_Depth>
+                custom string ogPostProcessPath = "/Render/OmniverseKit/HydraTextures/Replicator_01/PostRender"
                 bool omni:rtx:material:db:syncLoads = 1
+                int omni:rtx:pt:clampSpp = 64
+                int omni:rtx:pt:samplesPerIteration = 64
                 uint omni:rtx:pt:samplesPerPixel = 1
                 bool omni:rtx:rt:ecoMode:enabled
                 bool omni:rtx:scene:hydra:materialSyncLoads = 1
-                rel orderedVars = </Render/Vars/LdrColor>
+                rel orderedVars = [
+                    </Render/Vars/DistanceToImagePlaneSD>,
+                    </Render/Vars/LdrColor>,
+                ]
                 custom bool overrideClipRange = 0
                 uniform int2 resolution = (640, 480)
+            }
+
+            def RenderProduct "Replicator_02" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxSettingsParticleFieldAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </World/Camera>
+                custom string ogPostProcessPath = "/Render/OmniverseKit/HydraTextures/Replicator_02/PostRender"
+                bool omni:rtx:material:db:syncLoads = 1
+                int omni:rtx:pt:clampSpp = 64
+                int omni:rtx:pt:samplesPerIteration = 64
+                uint omni:rtx:pt:samplesPerPixel = 1
+                bool omni:rtx:rt:ecoMode:enabled
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                rel orderedVars = [
+                    </Render/Vars/LdrColorSD>,
+                    </Render/Vars/LdrColor>,
+                ]
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (640, 467)
             }
         }
     }
@@ -802,6 +836,7 @@ def "Render" (
             </Render/OmniverseKit/HydraTextures/omni_kit_widget_viewport_ViewportTexture_0>,
             </Render/OmniverseKit/HydraTextures/Replicator>,
             </Render/OmniverseKit/HydraTextures/Replicator_01>,
+            </Render/OmniverseKit/HydraTextures/Replicator_02>,
         ]
     }
 

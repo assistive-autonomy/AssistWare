@@ -4,13 +4,31 @@ import os
 import signal
 from pathlib import Path
 
-from ament_index_python.packages import get_package_prefix, get_package_share_directory
+from ament_index_python.packages import PackageNotFoundError, get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, ExecuteProcess, OpaqueFunction, RegisterEventHandler
+from launch.actions import DeclareLaunchArgument, EmitEvent, ExecuteProcess, LogInfo, OpaqueFunction, RegisterEventHandler
 from launch.event_handler import EventHandler
 from launch.events import Shutdown
 from launch.events.process import SignalProcess
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def _package_prefix(context, package):
+    try:
+        return Path(get_package_prefix(package))
+    except PackageNotFoundError:
+        # An older shell may not list packages built later in this workspace.
+        prefix = Path(get_package_prefix("fr3_isaac")).parent / package
+        marker = prefix / "share" / "ament_index" / "resource_index" / "packages" / package
+        if not marker.is_file() or not (prefix / "share" / package).is_dir():
+            raise RuntimeError(
+                f"ROS package '{package}' is not installed. Build it with "
+                f"colcon build --symlink-install --packages-select {package}.") from None
+        context.environment["AMENT_PREFIX_PATH"] = os.pathsep.join(filter(None, (
+            str(prefix), context.environment.get("AMENT_PREFIX_PATH", ""))))
+        return prefix
 
 
 def _isaac_environment(context, isaac_root):
@@ -62,8 +80,39 @@ def _bringup(context):
         raise RuntimeError(f"FR3 bringup configuration was not found: {config}")
     executable = Path(get_package_prefix("fr3_isaac")) / "lib" / "fr3_isaac" / "fr3_node"
     cmd = [str(python_sh)]
-    if LaunchConfiguration("f2g").perform(context).lower() == "true":
-        cmd.append(str(Path(get_package_share_directory("f2g")) / "run_fr3_f2g.py"))
+    f2g = LaunchConfiguration("f2g").perform(context).lower() == "true"
+    segmenter = LaunchConfiguration("segmenter").perform(context)
+    env = _isaac_environment(context, isaac_root)
+    segmentation = []
+    if f2g:
+        cmd.append(str(_package_prefix(context, "f2g") / "share" / "f2g" / "run_fr3_f2g.py"))
+        env["F2G_SEGMENTER"] = segmenter
+        if segmenter != "isaac":
+            package, executable_name, config_name = {
+                "sam": ("sam2_segmentation", "sam2_masks", "sam2.yaml"),
+                "yolo": ("yolo_segmentation", "yolo_masks", "yolo.yaml"),
+            }[segmenter]
+            prefix = _package_prefix(context, package)
+            node_executable = prefix / "lib" / package / executable_name
+            if not node_executable.is_file() or not os.access(node_executable, os.X_OK):
+                raise RuntimeError(
+                    f"ROS executable is missing: {node_executable}. Rebuild {package} with colcon build.")
+            parameters = [str(prefix / "share" / package / "config" / config_name)]
+            params_file = LaunchConfiguration("segmenter_params_file").perform(context)
+            if params_file:
+                parameters.append(str(Path(params_file).expanduser().resolve(strict=True)))
+            parameters.append({
+                "camera_topic": "/f2g/camera/image_raw",
+                "clair_topic": "/f2g/clair/image_raw",
+                "display": ParameterValue(LaunchConfiguration("segmenter_display"), value_type=bool),
+            })
+            segmentation.append(Node(
+                executable=str(node_executable), name=executable_name,
+                output="screen", parameters=parameters,
+                additional_env={"ROS_DOMAIN_ID": LaunchConfiguration("ros_domain_id")},
+            ))
+    elif segmenter != "isaac":
+        segmentation.append(LogInfo(msg="The segmenter option requires f2g:=true; segmentation is disabled."))
     cmd.extend([str(executable), "bringup", "--config", str(config)])
     scene = LaunchConfiguration("scene").perform(context)
     if scene:
@@ -74,7 +123,7 @@ def _bringup(context):
         cmd=cmd,
         prefix=["/usr/bin/setsid"],
         name="fr3_isaac",
-        env=_isaac_environment(context, isaac_root),
+        env=env,
         output="screen",
         sigterm_timeout="30",
         sigkill_timeout="10",
@@ -88,7 +137,7 @@ def _bringup(context):
         ),
         entities=[OpaqueFunction(function=_forward_signal, args=[process])],
     ))
-    return [handler, process]
+    return [handler, process, *segmentation]
 
 
 def _forward_signal(context, process):
@@ -129,7 +178,19 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "f2g", default_value="false", choices=["true", "false"],
-            description="Start the F2G camera client; its pose server must already be running.",
+            description="Start the F2G camera client; its pose server can be started separately later.",
+        ),
+        DeclareLaunchArgument(
+            "segmenter", default_value="isaac", choices=["isaac", "sam", "yolo"],
+            description="F2G mask source: Isaac instance masks, SAM, or YOLO. Requires f2g:=true.",
+        ),
+        DeclareLaunchArgument(
+            "segmenter_params_file", default_value="",
+            description="Optional SAM or YOLO parameter YAML, including saved object boxes.",
+        ),
+        DeclareLaunchArgument(
+            "segmenter_display", default_value="true", choices=["true", "false"],
+            description="Display the selected SAM or YOLO segmentation window.",
         ),
         DeclareLaunchArgument(
             "ros_domain_id", default_value=EnvironmentVariable("ROS_DOMAIN_ID", default_value="0"),

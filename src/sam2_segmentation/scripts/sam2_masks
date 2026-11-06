@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export SAM2_ROOT="${SAM2_ROOT:-$HOME/sam2_home}"
+sam2_script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec "$SAM2_ROOT/.venv/bin/python" "$sam2_script_dir/sam2_masks.py" "$@"

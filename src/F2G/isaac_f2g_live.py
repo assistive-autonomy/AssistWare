@@ -5,7 +5,7 @@ f2g_pose_server.py process is READY on 127.0.0.1:8765. No pip installation is
 needed in Isaac Sim. Estimate all three main objects, or select a single one.
 
 Defaults: /World/Camera, cup/infuser/blue plate together, 640x467, up to 10 groups/s.
-The simulator supplies an instance mask; F2G estimates the canonical object
+The selected segmenter supplies a mask; F2G estimates the canonical object
 pose and metric dimensions from RGB and Z-depth. Ground-truth object poses
 are never sent to F2G. The preview uses the exact image sent for that result.
 
@@ -51,7 +51,9 @@ from datetime import datetime, timezone
 import io
 import itertools
 import json
+import os
 from pathlib import Path
+import runpy
 import time
 import threading
 import traceback
@@ -78,7 +80,9 @@ MAX_REQUEST_HZ = 10.0
 SERVER_URL = "http://127.0.0.1:8765"
 ANNOTATORS = ["rgb", "distance_to_image_plane", "instance_segmentation"]
 ANNOTATOR_PARAMS = {"instance_segmentation": {"colorize": False}}
-VERSION = "1.7"
+VERSION = "1.9"
+MASK_SOURCES = {"isaac": "Isaac Sim instance segmentation",
+                "sam": "SAM 2.1", "yolo": "YOLOE-26"}
 INTEGRATION_DIR = Path(__file__).resolve().parent
 
 
@@ -172,6 +176,20 @@ def target_observations(instance_ids, info, depth, paths):
                                 valid_pixels=valid))
         except FrameNotReady as error:
             skipped[path] = str(error)
+    return targets, skipped
+
+
+def external_observations(masks, depth, paths):
+    """Use only selected segmenter masks, including empty responses."""
+    targets, skipped = [], {}
+    for path in paths:
+        mask = masks[path]
+        valid = int(np.count_nonzero((mask > 0) & (depth > 0)))
+        if valid < 50:
+            skipped[path] = f"Only {valid} valid depth pixels; at least 50 are needed."
+        else:
+            targets.append(dict(target_path=path, mask=mask, matched_instances={},
+                                valid_pixels=valid))
     return targets, skipped
 
 
@@ -302,7 +320,7 @@ def prediction_metadata(result, frame):
     result["T_world_obj"] = (frame["T_world_optical"] @ transform).tolist()
     result["camera_path"] = frame.get("camera_path", CAMERA_PATH)
     result["target_path"] = frame["target_path"]
-    result["mask_source"] = "Isaac Sim instance segmentation"
+    result["mask_source"] = frame.get("mask_source", MASK_SOURCES["isaac"])
     result["object_frame"] = "F2G canonical object frame"
     result["translation_units"] = "metres"
     result["K"] = frame["K"].tolist()
@@ -311,6 +329,8 @@ def prediction_metadata(result, frame):
     result["sample_sim_time_s"] = frame["sim_time_s"]
     result["sample_time_utc"] = frame["sample_time_utc"]
     result["valid_target_depth_pixels"] = frame["valid_pixels"]
+    if "mask_rgb_header" in frame:
+        result["mask_rgb_header"] = frame["mask_rgb_header"]
     return result
 
 
@@ -351,6 +371,7 @@ def predict_frame(frame):
                                    rgba=preview, box_color=color, mask_color=color)
             objects[path] = result
         result = dict(ok=True, frame_id=frame["frame_id"], objects=objects,
+                      mask_source=frame.get("mask_source", MASK_SOURCES["isaac"]),
                       camera_path=frame.get("camera_path", CAMERA_PATH),
                       skipped=frame["skipped"], sample_time_utc=frame["sample_time_utc"],
                       sample_sim_time_s=frame["sim_time_s"],
@@ -362,7 +383,10 @@ def predict_frame(frame):
 
 def save_sample_files(frame, result):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    name = "all-three" if "objects" in result else result["target_path"].rsplit("/", 1)[-1]
+    if "objects" in result:
+        name = "all-three" if result.get("mask_source", MASK_SOURCES["isaac"]) == MASK_SOURCES["isaac"] else "cup-infuser"
+    else:
+        name = result["target_path"].rsplit("/", 1)[-1]
     destination = (INTEGRATION_DIR / "outputs"
                    / f"isaac-{name}-{stamp}-{uuid.uuid4().hex[:6]}")
     destination.mkdir(parents=True, exist_ok=False)
@@ -391,13 +415,19 @@ class LivePoseClient:
         if self.stage is None:
             raise RuntimeError("Open your living_lab scene first.")
         self.version = VERSION
+        self.segmenter = os.environ.get("F2G_SEGMENTER", "isaac")
+        if self.segmenter not in MASK_SOURCES:
+            raise ValueError(f"Unknown F2G segmenter: {self.segmenter}")
+        self._mask_bridge = None
         self.camera_names = tuple(name for name, path in CAMERAS.items() if self.stage.GetPrimAtPath(path))
         self.camera_name = self.camera_names[0]
         self.camera_path = CAMERAS[self.camera_name]
-        self.target_paths = tuple(path for path in TARGET_PATHS if self.stage.GetPrimAtPath(path))
+        paths = TARGET_PATHS if self.segmenter == "isaac" else TARGET_PATHS[:2]
+        self.target_paths = tuple(path for path in paths if self.stage.GetPrimAtPath(path))
         if not self.target_paths:
             raise RuntimeError("No configured objects found in the scene.")
         self.selection_paths = (ALL_TARGETS,) + self.target_paths
+        group_label = ALL_TARGETS if self.segmenter == "isaac" else "Cup + infuser"
         self.target_path = ALL_TARGETS
         self.latest_results = {}
         self.app = omni.kit.app.get_app()
@@ -414,6 +444,7 @@ class LivePoseClient:
         self._sequence = 0
         self._anchor = None
         self._last_renderer_id = None
+        self._last_sim_time = None
         self._next_capture = 0.0
         self._last_log = 0.0
         self._last_wait_log = 0.0
@@ -432,7 +463,7 @@ class LivePoseClient:
                     self.camera_selector = ui.ComboBox(0, *self.camera_names)
                     self.camera_selector.model.add_item_changed_fn(self._on_camera_changed)
                 self.target_selector = ui.ComboBox(
-                    0, *(path.rsplit("/", 1)[-1] for path in self.selection_paths), height=25)
+                    0, group_label, *(path.rsplit("/", 1)[-1] for path in self.target_paths), height=25)
                 self.target_selector.model.add_item_changed_fn(self._on_target_changed)
                 self.status = ui.Label("Starting...", word_wrap=True, height=42)
                 self.metrics = ui.Label("Waiting for a pose estimate.", height=22)
@@ -443,13 +474,22 @@ class LivePoseClient:
                     height=ui.Fraction(1),
                 )
                 self.legend = ui.Label(
-                    "Cup: cyan | Infuser: magenta | Blue plate: orange | XYZ axes: red/green/blue",
+                    self._legend_text(),
                     height=22)
                 with ui.HStack(height=30, spacing=5):
                     ui.Button("Start / resume", clicked_fn=self.start)
                     ui.Button("Pause", clicked_fn=self.pause)
                     ui.Button("Save sample", clicked_fn=self.save_sample)
         self.window.set_visibility_changed_fn(self._on_visibility)
+
+    def _legend_text(self):
+        source = MASK_SOURCES[getattr(self, "segmenter", "isaac")]
+        return (f"{source} masks | Cup: cyan | Infuser: magenta"
+                + (" | Blue plate: orange" if source == MASK_SOURCES["isaac"] else ""))
+
+    def _selected_paths(self):
+        return (tuple(path for path in THREE_TARGET_PATHS if path in self.target_paths)
+                if self.target_path == ALL_TARGETS else (self.target_path,))
 
     def _on_target_changed(self, model, item):
         self.set_target(self.selection_paths[model.get_item_value_model().as_int])
@@ -502,6 +542,9 @@ class LivePoseClient:
     def _discard_pending(self):
         with self._condition:
             self._pending_frame = self._completed = None
+        bridge = getattr(self, "_mask_bridge", None)
+        if bridge is not None:
+            bridge.clear()
 
     def set_target(self, path):
         if path not in self.selection_paths:
@@ -525,9 +568,8 @@ class LivePoseClient:
         index = self.selection_paths.index(path)
         if selected.as_int != index:
             selected.set_value(index)
-        self.legend.text = (
-            "Cup: cyan | Infuser: magenta | Blue plate: orange | XYZ axes: red/green/blue"
-            if path == ALL_TARGETS else "Yellow: simulator mask | Cyan: box | XYZ axes: red/green/blue")
+        self.legend.text = (self._legend_text() if path == ALL_TARGETS else
+                            f"Yellow: {MASK_SOURCES[getattr(self, 'segmenter', 'isaac')]} mask | Cyan: box")
         self._set_status(f"Target: {path}. Waiting for object masks.", log=True)
 
     def _on_visibility(self, visible):
@@ -577,7 +619,11 @@ class LivePoseClient:
             if not manager.set_extension_enabled_immediate(extension, True):
                 raise RuntimeError(f"Could not enable Isaac Sim extension {extension}.")
         from isaacsim.sensors.experimental.rtx import CameraSensor, RtxCamera
-        import isaacsim.core.experimental.utils.semantics as semantics_utils
+        if self.segmenter == "isaac":
+            import isaacsim.core.experimental.utils.semantics as semantics_utils
+        elif self._mask_bridge is None:
+            bridge = runpy.run_path(str(INTEGRATION_DIR / "f2g_ros_masks.py"))["RosMaskBridge"]
+            self._mask_bridge = bridge(self.segmenter)
 
         optics_before = self._optics()
         height = int(round(IMAGE_WIDTH * float(optics_before["va"]) / float(optics_before["ha"])))
@@ -597,13 +643,15 @@ class LivePoseClient:
         self.stage.GetSessionLayer().subLayerPaths.insert(0, self.layer.identifier)
         try:
             with self.Usd.EditContext(self.stage, self.layer):
-                for path in self.target_paths:
-                    semantics_utils.add_labels(self.stage.GetPrimAtPath(path),
-                                               labels=[object_semantic_label(path)], taxonomy="class")
+                if self.segmenter == "isaac":
+                    for path in self.target_paths:
+                        semantics_utils.add_labels(self.stage.GetPrimAtPath(path),
+                                                   labels=[object_semantic_label(path)], taxonomy="class")
                 self.camera_wrapper = RtxCamera(self.camera_path, reset_xform_op_properties=False)
                 self.sensor = CameraSensor(
                     self.camera_wrapper, resolution=(height, IMAGE_WIDTH),
-                    annotators=ANNOTATORS, annotator_init_params=ANNOTATOR_PARAMS,
+                    annotators=ANNOTATORS if self.segmenter == "isaac" else ANNOTATORS[:2],
+                    annotator_init_params=ANNOTATOR_PARAMS if self.segmenter == "isaac" else {},
                 )
             if self.camera_name == "Clair":
                 import omni.replicator.core as rep
@@ -622,7 +670,7 @@ class LivePoseClient:
             "width": self.width, "height": self.height, "K": self.K.tolist(),
             "meters_per_stage_unit": self.UsdGeom.GetStageMetersPerUnit(self.stage),
             "max_request_hz": MAX_REQUEST_HZ,
-            "mask_source": "simulator instance segmentation",
+            "mask_source": MASK_SOURCES[self.segmenter],
         }))
 
     def _check_fixed_camera(self):
@@ -640,33 +688,27 @@ class LivePoseClient:
     def _capture(self):
         # No await between annotator reads. Copy aliased Warp buffers before
         # allowing the app to render again or handing arrays to a worker.
-        captures = [self.sensor.get_data(name) for name in ANNOTATORS]
+        annotators = ANNOTATORS if self.segmenter == "isaac" else ANNOTATORS[:2]
+        captures = [self.sensor.get_data(name) for name in annotators]
         if any(data is None for data, _ in captures):
-            raise FrameNotReady("Warming up RGB, depth, and instance mask. Keep simulation playing.")
+            raise FrameNotReady("Warming up camera data. Keep simulation playing.")
         renderer_id = common_frame_id([info for _, info in captures])
         if renderer_id is not None and renderer_id == self._last_renderer_id:
             raise FrameNotReady("Waiting for a new camera frame.")
         arrays = [np.array(data.numpy() if hasattr(data, "numpy") else data, copy=True)
                   for data, _ in captures]
-        rgb, depth, ids = arrays
+        rgb, depth = arrays[:2]
         if depth.ndim == 3 and depth.shape[-1] == 1:
             depth = depth[..., 0]
-        if ids.ndim == 3 and ids.shape[-1] == 1:
-            ids = ids[..., 0]
         shape = (self.height, self.width)
         if (rgb.dtype != np.uint8 or rgb.ndim != 3 or rgb.shape[:2] != shape
-                or rgb.shape[2] not in (3, 4) or depth.shape != shape or ids.shape != shape):
+                or rgb.shape[2] not in (3, 4) or depth.shape != shape):
             raise RuntimeError(f"Unexpected camera arrays: RGB {rgb.shape}/{rgb.dtype}, "
-                               f"depth {depth.shape}, instances {ids.shape}; expected {shape}.")
+                               f"depth {depth.shape}; expected {shape}.")
         depth = np.ascontiguousarray(depth, dtype=np.float32)
         # distance_to_image_plane is already Z-depth in metres, independent
         # of the USD stage's modelling units. Invalid background stays zero.
         depth[~np.isfinite(depth) | (depth <= 0) | (depth > 1000)] = 0
-        paths = (tuple(path for path in THREE_TARGET_PATHS if path in self.target_paths)
-                 if self.target_path == ALL_TARGETS else (self.target_path,))
-        targets, skipped = target_observations(ids, captures[2][1], depth, paths)
-        if not targets:
-            raise FrameNotReady("; ".join(f"{path}: {reason}" for path, reason in skipped.items()))
         self._last_renderer_id = renderer_id
         self._sequence += 1
         frame = {
@@ -679,10 +721,50 @@ class LivePoseClient:
                                 if self._camera_params is not None else self._check_fixed_camera()),
             "sim_time_s": float(self.timeline.get_current_time()),
             "sample_time_utc": datetime.now(timezone.utc).isoformat(),
+            "mask_source": MASK_SOURCES[self.segmenter],
         }
+        if self.segmenter != "isaac":
+            return frame
+        ids = arrays[2]
+        if ids.ndim == 3 and ids.shape[-1] == 1:
+            ids = ids[..., 0]
+        if ids.shape != shape:
+            raise RuntimeError(f"Unexpected instance array: {ids.shape}; expected {shape}.")
+        targets, skipped = target_observations(ids, captures[2][1], depth, self._selected_paths())
+        if not targets:
+            raise FrameNotReady("; ".join(f"{path}: {reason}" for path, reason in skipped.items()))
         frame.update(dict(targets=targets, skipped=skipped) if self.target_path == ALL_TARGETS
                      else targets[0])
         return frame
+
+    def _receive_masks(self, server_ready=True):
+        """Queue poses only after masks return for the exact cached RGB-D capture."""
+        if self._mask_bridge is None:
+            return
+        received = self._mask_bridge.poll(self.camera_name.lower(), self._selected_paths())
+        if received is None:
+            return
+        frame, masks = received
+        targets, skipped = external_observations(masks, frame["depth"], self._selected_paths())
+        if not targets:
+            self._set_status("Waiting for a visible cup or infuser mask.")
+            return
+        if not server_ready:
+            preview = np.empty((*frame["rgb"].shape[:2], 4), dtype=np.uint8)
+            preview[..., :3], preview[..., 3] = frame["rgb"], 255
+            for target in targets:
+                inside = target["mask"].astype(bool)
+                color = OBJECT_COLORS[target["target_path"]]
+                preview[inside, :3] = (preview[inside, :3] * .6 + np.array(color) * .4).astype(np.uint8)
+            self._preview_rgba = preview
+            self._provider.set_data_array(preview.reshape(-1), [self.width, self.height])
+            self._set_status("Masks ready. Waiting for the F2G server; start it in another terminal.")
+            return
+        frame.update(dict(targets=targets, skipped=skipped) if self.target_path == ALL_TARGETS
+                     else targets[0])
+        with self._condition:
+            self._pending_frame = (self._generation, frame)
+            self._condition.notify()
 
     def start(self):
         if not self._alive:
@@ -698,7 +780,7 @@ class LivePoseClient:
         self._last_renderer_id = None
         self._arrivals.clear()
         self._next_capture = 0.0
-        self._set_status("Connecting to F2G. Press Isaac Sim Play if the timeline is stopped.", log=True)
+        self._set_status("Starting camera capture. F2G connects when its server is ready.", log=True)
         if self._task is None or self._task.done():
             self._task = asyncio.ensure_future(self._run())
 
@@ -711,19 +793,28 @@ class LivePoseClient:
     async def _run(self):
         loop = asyncio.get_running_loop()
         healthy, errors, was_playing = False, 0, False
+        health_check, next_health_check = None, 0.0
         while self._alive:
             await self.app.post_update_async()
             if self.context.get_stage() != self.stage:
                 self._set_status("Stage changed. Run the launcher in the new scene.", log=True)
                 self._enabled = False
                 return
+            if self._enabled and self.timeline.is_playing():
+                sim_time = float(self.timeline.get_current_time())
+                if self._last_sim_time is not None and sim_time < self._last_sim_time:
+                    self._generation += 1
+                    self._discard_pending()
+                    self._arrivals.clear()
+                    self._next_capture = 0.0
+                self._last_sim_time = sim_time
             # One frame may be processing and one newest frame waiting. The
             # worker starts queued work without waiting for a GUI/render tick.
             with self._condition:
                 completed, self._completed = self._completed, None
             if completed is not None:
                 generation, frame, outcome = completed
-                if (self._enabled and generation == self._generation
+                if (self._enabled and healthy and generation == self._generation
                         and self.timeline.is_playing()):
                     try:
                         if isinstance(outcome, Exception):
@@ -733,6 +824,16 @@ class LivePoseClient:
                         errors = 0
                         self._accept_result(frame, result, preview)
                     except Exception as error:
+                        service_error = (isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
+                                         or isinstance(error.__cause__, urllib.error.HTTPError)
+                                         and error.__cause__.code >= 500)
+                        if service_error:
+                            healthy, errors = False, 0
+                            self._generation += 1
+                            self._discard_pending()
+                            next_health_check = time.perf_counter() + 1.0
+                            self._set_status("F2G server unavailable. Segmentation continues; reconnecting.", log=True)
+                            continue
                         errors += 1
                         self._next_capture = time.perf_counter() + 1.0
                         self._set_status(f"Inference request failed ({errors}/3): {error}", log=True)
@@ -744,27 +845,35 @@ class LivePoseClient:
                 continue
             if not self.timeline.is_playing():
                 if was_playing:
+                    self._generation += 1
+                    self._discard_pending()
                     self._last_renderer_id = None
                     self._arrivals.clear()
                 was_playing = False
                 self._set_status("Waiting for Isaac Sim Play. The image is the last completed estimate.")
                 continue
             was_playing = True
-            if time.perf_counter() < self._next_capture:
-                continue
             generation = self._generation
             try:
-                if not healthy:
-                    health = await loop.run_in_executor(None, request_json, SERVER_URL + "/health")
-                    if not health.get("ready"):
-                        raise RuntimeError("The F2G server is not ready.")
-                    if self.target_path == ALL_TARGETS and not health.get("batch_supported"):
-                        raise RuntimeError("Restart start_server.sh once to enable batched inference.")
-                    healthy = True
-                    if (not self._alive or not self._enabled or generation != self._generation
-                            or self.context.get_stage() != self.stage
-                            or not self.timeline.is_playing()):
-                        continue
+                # Camera capture and segmentation never wait for the pose server.
+                if health_check is not None and health_check.done():
+                    try:
+                        health = health_check.result()
+                        healthy = bool(health.get("ready") and (
+                            self.target_path != ALL_TARGETS or health.get("batch_supported")))
+                    except Exception:
+                        healthy = False
+                    health_check = None
+                    next_health_check = time.perf_counter() + 1.0
+                    if healthy:
+                        self._set_status("F2G server connected. Waiting for the next object masks.", log=True)
+                if not healthy and health_check is None and time.perf_counter() >= next_health_check:
+                    health_check = loop.run_in_executor(
+                        None, lambda: request_json(SERVER_URL + "/health", timeout=1))
+                if self._mask_bridge is not None:
+                    self._receive_masks(server_ready=healthy)
+                if time.perf_counter() < self._next_capture:
+                    continue
                 if self.sensor is None:
                     self._setup_sensor()
                     self._set_status("Camera attached. Waiting for its first rendered RGB-D frame.", log=True)
@@ -786,6 +895,15 @@ class LivePoseClient:
                 continue
             self._next_capture = max(self._next_capture + 1.0 / MAX_REQUEST_HZ,
                                      time.perf_counter())
+            if self.segmenter != "isaac":
+                self._mask_bridge.submit(self.camera_name.lower(), frame)
+                if self.latest_result is None and healthy:
+                    self._set_status(f"Waiting for {MASK_SOURCES[self.segmenter]} masks. "
+                                     "Draw cup and infuser boxes in the segmenter window.")
+                continue
+            if not healthy:
+                self._set_status("Camera ready. Waiting for the F2G server; start it in another terminal.")
+                continue
             with self._condition:
                 self._pending_frame = (generation, frame)
                 self._condition.notify()
@@ -804,7 +922,7 @@ class LivePoseClient:
         self._provider.set_data_array(preview.reshape(-1), [self.width, self.height])
         if "objects" in result:
             absent = ", ".join(path.rsplit("/", 1)[-1] for path in result["skipped"])
-            self._set_status(f"LIVE | {len(self.latest_results)}/3 objects | {self.width} x {self.height}"
+            self._set_status(f"LIVE | {len(self.latest_results)}/{len(self._selected_paths())} objects | {self.width} x {self.height}"
                              + (f" | Unavailable: {absent}" if absent else ""))
             self.pose_text.text = "\n".join(
                 f"{path.rsplit('/', 1)[-1]} world XYZ (m): "
@@ -881,6 +999,9 @@ class LivePoseClient:
         with self._condition:
             self._condition.notify()
         self._release_sensor()
+        if self._mask_bridge is not None:
+            self._mask_bridge.close()
+            self._mask_bridge = None
         self._pool.shutdown(wait=False, cancel_futures=True)
         self.window.set_visibility_changed_fn(lambda visible: None)
         self.window.destroy()
@@ -893,7 +1014,8 @@ def launch():
     previous = getattr(builtins, "F2G_LIVE", None)
     stage = omni.usd.get_context().get_stage()
     if previous is not None and previous._alive:
-        if previous.stage == stage and getattr(previous, "version", None) == VERSION:
+        if (previous.stage == stage and getattr(previous, "version", None) == VERSION
+                and getattr(previous, "segmenter", "isaac") == os.environ.get("F2G_SEGMENTER", "isaac")):
             previous.start()
             print("[F2G] Reusing the existing camera client.")
             return previous

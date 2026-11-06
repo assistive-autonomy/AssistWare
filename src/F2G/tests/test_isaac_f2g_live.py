@@ -624,6 +624,8 @@ class ThreeObjectTests(unittest.TestCase):
         frame = self.make_group_frame()
         client.height, client.width = frame["depth"].shape
         client.latest_results = {path: {"old": True} for path in live.THREE_TARGET_PATHS}
+        client.target_path = live.ALL_TARGETS
+        client.target_paths = live.THREE_TARGET_PATHS
         cup = live.THREE_TARGET_PATHS[0]
         result = dict(objects={cup: dict(T_world_obj=np.eye(4).tolist())},
                       skipped={path: "unavailable" for path in live.THREE_TARGET_PATHS[1:]},

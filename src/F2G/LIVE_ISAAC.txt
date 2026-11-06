@@ -15,6 +15,12 @@ F2G-Pose live object estimation (Isaac Sim 6.1/6.2)
    source install/setup.bash
    ros2 launch fr3_isaac fr3.launch.py f2g:=true
    Wait for FR3 READY. The flag starts the client using the external server.
+   Add segmenter:=yolo or segmenter:=sam to start and use that mask source.
+   The server may start later; camera images and segmentation continue while waiting.
+   F2G connects automatically when the server becomes ready.
+   Default segmenter:=isaac keeps the original simulator masks.
+   SAM/YOLO estimate cup + infuser only; draw boxes in each selected camera view.
+   Ctrl+C stops the simulation and selected segmenter together.
    For an already running world, open Window > Script Editor and run:
 
    import runpy; runpy.run_path("/home/farhad/AssistWare/src/F2G/isaac_f2g_live.py", run_name="__main__")
@@ -51,12 +57,13 @@ Release the capture resources and close its window:
    import builtins; builtins.F2G_LIVE.close()
 
 Camera: selectable /World/Camera or the Clair D455, RGB + aligned metre Z-depth.
-Target mask: simulator instance segmentation of the selected object.
+Target mask: selected Isaac, SAM or YOLO segmentation of the selected object.
 F2G receives RGB, depth, K and mask, never the simulator's object pose.
 T_cam_obj is object-to-optical-camera (+X right, +Y down, +Z forward).
 T_world_obj is object-to-world, metres. Orientations use F2G's canonical
 object axes, which do not have to match the imported USD asset's pivot/axes.
-The mask comes from the simulator; this is not a real-camera segmentation pipeline.
+SAM/YOLO segment exact RGB captures and return matching-header masks; their depth
+and calibration still come from Isaac. No simulator-mask fallback is used.
 
 The client makes no robot commands, model/dependency changes or scene Save().
 Its camera/semantic edits are temporary. Isaac also creates a temporary native

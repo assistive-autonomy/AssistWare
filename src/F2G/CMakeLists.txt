@@ -11,6 +11,7 @@ install(PROGRAMS
   isaac_f2g_live.py
   launch_isaac_f2g.py
   run_fr3_f2g.py
+  f2g_ros_masks.py
   DESTINATION share/${PROJECT_NAME}
 )
 install(FILES README.md LIVE_ISAAC.txt

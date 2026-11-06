@@ -1888,6 +1888,12 @@ def _run_simulation(args):
             previous_handlers[signum] = signal.signal(signum, request_stop)
         # The packaged USD has its old behavior bindings removed. Keep Kit's
         # scripting extension enabled: GUI experience extensions depend on it.
+        # Register camera graph interfaces before loading their saved USD nodes.
+        manager = omni.kit.app.get_app().get_extension_manager()
+        for ext in ("isaacsim.ros2.core", "isaacsim.ros2.bridge"):
+            if not manager.set_extension_enabled_immediate(ext, True):
+                raise RuntimeError(f"Could not enable {ext}; check Isaac Sim's Console")
+        simulation_app.update()
         context = omni.usd.get_context()
         if not context.open_stage(scene_path):
             raise RuntimeError(f"Could not open Isaac scene: {scene_path}")

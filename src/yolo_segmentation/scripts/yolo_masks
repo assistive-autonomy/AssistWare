@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export YOLO_ROOT="${YOLO_ROOT:-$HOME/yolo_home}"
+export YOLO_CONFIG_DIR="${YOLO_CONFIG_DIR:-$YOLO_ROOT/.config}"
+yolo_script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec "$YOLO_ROOT/.venv/bin/python" "$yolo_script_dir/yolo_masks.py" "$@"

@@ -38,6 +38,24 @@ ros2 launch fr3_isaac fr3.launch.py f2g:=true
 The normal `ros2 launch fr3_isaac fr3.launch.py` keeps F2G disabled. The F2G flag
 starts the Isaac capture/display client and uses the server from step 1; it
 does not start another server.
+The server may start later. Camera capture, box selection and mask publication
+run independently; pose estimation connects automatically when the server is ready.
+
+Choose masks with `segmenter:=isaac` (default), `segmenter:=sam`, or
+`segmenter:=yolo`, for example:
+
+```bash
+ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=yolo
+```
+
+SAM/YOLO start automatically only with this F2G selection. Draw tight cup and
+infuser boxes in the active camera view; switch cameras to initialize its view.
+External segmenters estimate **cup + infuser** only, with no Isaac mask fallback.
+They segment F2G's RGB captures and return masks with matching headers; the client
+reuses each capture's exact depth, calibration and render-time camera pose.
+Ctrl+C stops Isaac and its selected segmenter together. The server stays separate.
+For saved boxes/headless segmentation, pass `segmenter_params_file:=/path/config.yaml`
+and `segmenter_display:=false` (see the selected package's README).
 
 For an already running simulation, open Window → Script Editor and run:
 
@@ -45,11 +63,11 @@ For an already running simulation, open Window → Script Editor and run:
 import runpy; runpy.run_path("/home/farhad/AssistWare/src/F2G/isaac_f2g_live.py", run_name="__main__")
 ```
 
-The window opens in **All three** mode: cup, infuser and blue plate together.
+With Isaac masks, the window opens in **All three** mode: cup, infuser and blue plate together.
 Use the object dropdown for one object and the camera dropdown for **Camera**
 or **Clair**. Save sample writes captures under `src/F2G/outputs`.
 
-The client uses simulator instance masks, RGB, aligned metre Z-depth and camera
+The client uses the selected masks, RGB, aligned metre Z-depth and camera
 intrinsics. The model estimates object pose; it does not receive simulator
 object poses. Its sensor/semantic edits are temporary and it makes no robot
 commands. See [LIVE_ISAAC.txt](LIVE_ISAAC.txt) for controls and coordinate
