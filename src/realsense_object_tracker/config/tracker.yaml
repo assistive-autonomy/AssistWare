@@ -1,0 +1,24 @@
+/**:
+  ros__parameters:
+    target: tea_cup
+    cup_weights: yolo26n-seg.pt
+    infuser_weights: models/tea_infuser_yoloe.pt
+    infuser_class: tea_infuser
+    rgb_topic: /camera/camera/color/image_raw
+    depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+    info_topic: /camera/camera/color/camera_info
+    world_frame: world
+    device: '0'
+    imgsz: 640
+    confidence: 0.4
+    max_det: 8
+    sync_slop: 0.035
+    max_age: 0.25
+    depth_stride: 2
+    min_points: 40
+    min_depth: 0.15
+    max_depth: 3.0
+    erosion: 3
+    smoothing_tau: 0.12
+    lost_timeout: 0.6
+    association_gate: 0.20

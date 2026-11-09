@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>hardware_bringup</name>
+  <version>0.1.0</version>
+  <description>RealSense object tracking, RViz and a measured Isaac hardware reference scene.</description>
+  <maintainer email="farhad@example.com">Farhad</maintainer>
+  <license>LicenseRef-Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>fr3_isaac</exec_depend>
+  <exec_depend>realsense_world_viz</exec_depend>
+  <exec_depend>realsense_object_tracker</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>util-linux</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
