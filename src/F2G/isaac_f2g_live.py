@@ -80,10 +80,12 @@ MAX_REQUEST_HZ = 10.0
 SERVER_URL = "http://127.0.0.1:8765"
 ANNOTATORS = ["rgb", "distance_to_image_plane", "instance_segmentation"]
 ANNOTATOR_PARAMS = {"instance_segmentation": {"colorize": False}}
-VERSION = "1.10"
+VERSION = "1.12"
 MASK_SOURCES = {"isaac": "Isaac Sim instance segmentation",
                 "sam": "SAM 2.1", "yolo": "YOLOE-26"}
 INTEGRATION_DIR = Path(__file__).resolve().parent
+# The separate pose server accepts one inference request at a time.
+PREDICTION_LOCK = threading.Lock()
 
 
 class FrameNotReady(Exception):
@@ -402,7 +404,7 @@ def save_sample_files(frame, result):
 
 
 class LivePoseClient:
-    def __init__(self):
+    def __init__(self, camera_name=None):
         import omni.kit.app
         import omni.timeline
         import omni.ui as ui
@@ -419,7 +421,12 @@ class LivePoseClient:
         if self.segmenter not in MASK_SOURCES:
             raise ValueError(f"Unknown F2G segmenter: {self.segmenter}")
         self._mask_bridge = None
+        self._pose_publisher = None
         self.camera_names = tuple(name for name, path in CAMERAS.items() if self.stage.GetPrimAtPath(path))
+        if camera_name is not None:
+            if camera_name not in self.camera_names:
+                raise ValueError(f"Camera not found: {camera_name}")
+            self.camera_names = (camera_name,)
         self.camera_name = self.camera_names[0]
         self.camera_path = CAMERAS[self.camera_name]
         paths = TARGET_PATHS if self.segmenter == "isaac" else TARGET_PATHS[:2]
@@ -456,7 +463,8 @@ class LivePoseClient:
         self._preview_rgba[..., 3] = 255
         self._provider = ui.ByteImageProvider()
         self._provider.set_data_array(self._preview_rgba.reshape(-1), [2, 2])
-        self.window = ui.Window("F2G-Pose | object poses", width=770, height=810)
+        title = "F2G-Pose | " + (camera_name or "object poses")
+        self.window = ui.Window(title, width=770, height=810)
         with self.window.frame:
             with ui.VStack(spacing=5):
                 with ui.HStack(height=25):
@@ -534,7 +542,16 @@ class LivePoseClient:
                 generation, frame = self._pending_frame
                 self._pending_frame = None
             try:
-                outcome = predict_frame(frame)
+                with PREDICTION_LOCK:
+                    if not self._alive:
+                        return
+                    # A newer masked capture may arrive while the other camera
+                    # occupies the server. Use it instead of the waiting frame.
+                    with self._condition:
+                        if self._pending_frame is not None:
+                            generation, frame = self._pending_frame
+                            self._pending_frame = None
+                    outcome = predict_frame(frame)
             except Exception as error:
                 outcome = error
             with self._condition:
@@ -625,7 +642,10 @@ class LivePoseClient:
             import isaacsim.core.experimental.utils.semantics as semantics_utils
         elif self._mask_bridge is None:
             bridge = runpy.run_path(str(INTEGRATION_DIR / "f2g_ros_masks.py"))["RosMaskBridge"]
-            self._mask_bridge = bridge(self.segmenter)
+            self._mask_bridge = bridge(self.segmenter, node_name=f"f2g_{self.camera_name.lower()}_masks")
+        if self._pose_publisher is None:
+            publisher = runpy.run_path(str(INTEGRATION_DIR / "f2g_ros_predictions.py"))["RosPredictionPublisher"]
+            self._pose_publisher = publisher(self.camera_name)
 
         optics_before = self._optics()
         height = int(round(IMAGE_WIDTH * float(optics_before["va"]) / float(optics_before["ha"])))
@@ -732,6 +752,14 @@ class LivePoseClient:
             ids = ids[..., 0]
         if ids.shape != shape:
             raise RuntimeError(f"Unexpected instance array: {ids.shape}; expected {shape}.")
+        if getattr(self, "_pose_publisher", None) is not None:
+            masks = {}
+            for path in TARGET_PATHS[:2]:
+                try:
+                    masks[path] = target_mask(ids, captures[2][1], path)[0]
+                except FrameNotReady:
+                    pass
+            self._publish_pointcloud(frame, masks)
         targets, skipped = target_observations(ids, captures[2][1], depth, self._selected_paths())
         if not targets:
             raise FrameNotReady("; ".join(f"{path}: {reason}" for path, reason in skipped.items()))
@@ -739,20 +767,28 @@ class LivePoseClient:
                      else targets[0])
         return frame
 
+    def _publish_pointcloud(self, frame, masks):
+        publisher = getattr(self, "_pose_publisher", None)
+        if publisher is not None:
+            publisher.camera_name = self.camera_name.lower()
+            publisher.publish_pointcloud(frame, masks)
+
     def _receive_masks(self, server_ready=True):
         """Queue poses only after masks return for the exact cached RGB-D capture."""
         if self._mask_bridge is None:
             return
-        received = self._mask_bridge.poll(self.camera_name.lower(), self._selected_paths())
+        mask_paths = tuple(path for path in TARGET_PATHS[:2] if path in self.target_paths)
+        received = self._mask_bridge.poll(self.camera_name.lower(), mask_paths)
         if received is None:
             source = MASK_SOURCES[self.segmenter]
-            if not self._mask_bridge.publishers_present(self.camera_name.lower(), self._selected_paths()):
+            if not self._mask_bridge.publishers_present(self.camera_name.lower(), mask_paths):
                 self._set_status(f"Waiting for {source} to connect. If it was stopped, restart the combined launch.")
             elif time.perf_counter()-self._last_mask_received > 2:
                 self._set_status(f"Waiting for new {source} masks. Draw object boxes if prompted; keep segmentation running.")
             return
         self._last_mask_received = time.perf_counter()
         frame, masks = received
+        self._publish_pointcloud(frame, masks)
         targets, skipped = external_observations(masks, frame["depth"], self._selected_paths())
         if not targets:
             self._set_status("Waiting for a visible cup or infuser mask.")
@@ -921,6 +957,10 @@ class LivePoseClient:
         result["observed_pose_updates_hz"] = hz
         self.latest_result, self._last_frame = result, frame
         self.latest_results = result.get("objects", {result.get("target_path"): result})
+        publisher = getattr(self, "_pose_publisher", None)
+        if publisher is not None:
+            publisher.camera_name = self.camera_name.lower()
+            publisher.publish(frame, result)
         for item in self.latest_results.values():
             item["observed_pose_updates_hz"] = hz
         self._preview_rgba = preview
@@ -1007,25 +1047,61 @@ class LivePoseClient:
         if self._mask_bridge is not None:
             self._mask_bridge.close()
             self._mask_bridge = None
+        if self._pose_publisher is not None:
+            self._pose_publisher.close()
+            self._pose_publisher = None
         self._pool.shutdown(wait=False, cancel_futures=True)
         self.window.set_visibility_changed_fn(lambda visible: None)
         self.window.destroy()
         print("[F2G] Client closed. Its session edits and capture resources were released.")
 
 
-def launch():
+class CameraClients:
+    """Keep both camera streams alive; the fixed view remains the legacy default."""
+
+    both_cameras = True
+
+    def __init__(self):
+        self.clients = {}
+        try:
+            for name in CAMERAS:
+                self.clients[name] = LivePoseClient(camera_name=name)
+        except Exception:
+            self.close()
+            raise
+
+    def __getattr__(self, name):
+        return getattr(self.clients["Camera"], name)
+
+    def start(self):
+        for client in self.clients.values():
+            client.start()
+
+    def close(self):
+        first_error = None
+        for client in self.clients.values():
+            try:
+                client.close()
+            except Exception as error:
+                first_error = first_error or error
+        if first_error is not None:
+            raise first_error
+
+
+def launch(both_cameras=False):
     import omni.usd
 
     previous = getattr(builtins, "F2G_LIVE", None)
     stage = omni.usd.get_context().get_stage()
     if previous is not None and previous._alive:
         if (previous.stage == stage and getattr(previous, "version", None) == VERSION
-                and getattr(previous, "segmenter", "isaac") == os.environ.get("F2G_SEGMENTER", "isaac")):
+                and getattr(previous, "segmenter", "isaac") == os.environ.get("F2G_SEGMENTER", "isaac")
+                and getattr(previous, "both_cameras", False) == both_cameras):
             previous.start()
             print("[F2G] Reusing the existing camera client.")
             return previous
         previous.close()
-    client = LivePoseClient()
+    client = CameraClients() if both_cameras else LivePoseClient()
     builtins.F2G_LIVE = client
     client.start()
     return client

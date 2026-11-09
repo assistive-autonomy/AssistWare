@@ -1449,10 +1449,12 @@ async def _attach_async(robot_path, stage):
         while not condition():
             if omni.usd.get_context().get_stage() != stage or timeline.is_stopped():
                 raise RuntimeError("FR3 startup interrupted; press Play in the intended scene")
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"FR3 startup timed out waiting for {label}; check the Console")
             if executor is not None:
                 executor.spin_once(timeout_sec=0)
+            if condition():
+                return
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"FR3 startup timed out waiting for {label}; check the Console")
             await app.next_update_async()
 
     async def call(kind, service, request):

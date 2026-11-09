@@ -12,6 +12,7 @@ install(PROGRAMS
   launch_isaac_f2g.py
   run_fr3_f2g.py
   f2g_ros_masks.py
+  f2g_ros_predictions.py
   DESTINATION share/${PROJECT_NAME}
 )
 install(FILES README.md LIVE_ISAAC.txt

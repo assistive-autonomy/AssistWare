@@ -38,7 +38,7 @@ def _decode_mask(message, shape):
 class RosMaskBridge:
     """Own a ROS context and bounded capture cache; spin only when polled."""
 
-    def __init__(self, segmenter, cache_size=24, max_age_s=3.0):
+    def __init__(self, segmenter, cache_size=24, max_age_s=3.0, node_name="f2g_mask_bridge"):
         if segmenter not in ("sam", "yolo"):
             raise ValueError("External segmenter must be sam or yolo.")
         if cache_size < 1 or max_age_s <= 0:
@@ -52,7 +52,7 @@ class RosMaskBridge:
 
         self._context = Context()
         rclpy.init(context=self._context, signal_handler_options=SignalHandlerOptions.NO)
-        self._node = rclpy.create_node("f2g_mask_bridge", context=self._context,
+        self._node = rclpy.create_node(node_name, context=self._context,
                                        use_global_arguments=False)
         self._executor = SingleThreadedExecutor(context=self._context)
         self._executor.add_node(self._node)

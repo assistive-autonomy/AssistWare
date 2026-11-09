@@ -44,8 +44,8 @@ The server can also be started later: segmentation works first, and F2G connects
 ros2 launch fr3_isaac fr3.launch.py f2g:=true
 ```
 
-Use this launch instead of the normal bringup. Select **Camera** or **Clair**
-in the F2G window.
+Use this launch instead of the normal bringup. F2G runs both **Camera** and
+**Clair**, with a preview for each.
 
 Choose the F2G masks (default: `isaac`):
 
@@ -54,8 +54,21 @@ ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=yolo
 ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=sam
 ```
 
-SAM/YOLO start with this launch. Draw cup and infuser boxes in the selected view.
+SAM/YOLO start with this launch. Draw cup and infuser boxes in each view.
 Their F2G mode estimates these two objects only. Ctrl+C stops both processes.
+
+**Terminal 3 — world poses and comparison:**
+
+```bash
+source ~/AssistWare/install/setup.bash
+ros2 launch localisation localisation.launch.py echo:=true
+```
+
+Publishes `/f2g_camera/object_poses`, `/f2g_clair/object_poses`,
+`/rgbd_ptc_calir/object_poses` and `/rgbd_ptc_camera/object_poses` in the same
+order as `/fr3/object_names`. Each RGB-D topic uses its camera's masked
+point-cloud centroid with `NaN` orientation. Other objects are `NaN`.
+Omit `echo:=true` for quiet output. [Details](src/localisation/README.md).
 
 ## Clair camera view (optional)
 

@@ -17,7 +17,7 @@ def main():
         await attach(*args, **kwargs)
         if client is None:
             launch = runpy.run_path(str(Path(__file__).with_name("isaac_f2g_live.py")))["launch"]
-            client = launch()
+            client = launch(both_cameras=True)
 
     def stop_with_f2g(*args, **kwargs):
         try:

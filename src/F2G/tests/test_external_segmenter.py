@@ -154,6 +154,56 @@ class ExternalSegmenterTests(unittest.TestCase):
         self.assertIn('Draw object boxes', client._set_status.call_args.args[0])
         self.assertIsNone(client._pending_frame)
 
+    def test_pointcloud_uses_matched_masks_even_without_pose_server_or_visible_objects(self):
+        for empty in (False, True):
+            with self.subTest(empty=empty):
+                client, _ = self.make_client('sam')
+                frame = self.captured_frame(client)
+                masks = self.masks()
+                if empty:
+                    masks = {path: np.zeros((12, 16), np.uint8) for path in (CUP, INFUSER)}
+                client._pose_publisher, client._provider = Mock(), Mock()
+                client._mask_bridge = SimpleNamespace(poll=Mock(return_value=(frame, masks)))
+                client._receive_masks(server_ready=False)
+                client._pose_publisher.publish_pointcloud.assert_called_once_with(frame, masks)
+                client._pose_publisher.publish.assert_not_called()
+                self.assertEqual(client._pose_publisher.camera_name, 'clair')
+                self.assertIsNone(client._pending_frame)
+
+    def test_pointcloud_gets_both_object_masks_when_pose_preview_selects_one(self):
+        client, _ = self.make_client('sam')
+        client.target_path = CUP
+        frame, masks = self.captured_frame(client), self.masks()
+        masks[CUP][1:9, 2:9] = 1
+        client._pose_publisher = Mock()
+        client._mask_bridge = SimpleNamespace(poll=Mock(return_value=(frame, masks)))
+        client._receive_masks()
+        client._mask_bridge.poll.assert_called_once_with('clair', (CUP, INFUSER))
+        client._pose_publisher.publish_pointcloud.assert_called_once_with(frame, masks)
+        self.assertEqual(client._pending_frame[1]['target_path'], CUP)
+
+    def test_native_pointcloud_is_published_before_missing_pose_targets_are_rejected(self):
+        for visible in (False, True):
+            with self.subTest(visible=visible):
+                client, arrays = self.make_client('isaac')
+                ids = np.zeros((12, 16), np.uint32)
+                if visible:
+                    ids[:, :8], ids[:, 8:] = 1, 2
+                arrays['instance_segmentation'] = ids
+                client.sensor.get_data.side_effect = lambda name: (
+                    arrays[name], {'frameId': 91, 'idToLabels': {'1': CUP, '2': INFUSER}})
+                client._pose_publisher = Mock()
+                if visible:
+                    client._capture()
+                else:
+                    with self.assertRaises(live.FrameNotReady):
+                        client._capture()
+                client._pose_publisher.publish_pointcloud.assert_called_once()
+                frame, masks = client._pose_publisher.publish_pointcloud.call_args.args
+                self.assertEqual(frame['frame_id'], 37)
+                np.testing.assert_array_equal(masks[CUP], ids == 1)
+                np.testing.assert_array_equal(masks[INFUSER], ids == 2)
+
     def test_fresh_masks_keep_status_between_arrivals_before_first_pose(self):
         for server_ready in (False, True):
             with self.subTest(server_ready=server_ready):

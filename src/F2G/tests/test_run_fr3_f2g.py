@@ -56,7 +56,8 @@ class Client:
         if {close_fails!r}:
             raise RuntimeError("client cleanup failed")
 
-def launch():
+def launch(*, both_cameras=False):
+    assert both_cameras
     events.append("client-launch")
     return Client()
 ''')

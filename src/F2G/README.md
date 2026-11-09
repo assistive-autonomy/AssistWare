@@ -1,5 +1,16 @@
 # F2G-Pose in AssistWare
 
+FR3 bringup runs Camera and Clair together. Each publishes its raw estimate
+and matching render-time camera transform on `/f2g/predictions`. Run
+`ros2 launch localisation localisation.launch.py echo:=true` in terminal 3 to
+publish world-frame poses and compare them with Isaac. See
+[localisation](../localisation/README.md).
+
+Matched masks and Z-depth also produce compact point-cloud sums on
+`/rgbd_ptc/observations`. Localisation publishes their world XYZ centroids on
+`/rgbd_ptc_calir/object_poses` and `/rgbd_ptc_camera/object_poses`, without an
+F2G prediction or an orientation estimate.
+
 The integration is in `~/AssistWare/src/F2G`. Dependencies, models, weights and
 CUDA extensions stay in the existing `~/f2g_pose_work` installation, or
 `~/f2g_pose_home` when the work installation is absent. `F2G_ROOT` can select
@@ -49,7 +60,7 @@ ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=yolo
 ```
 
 SAM/YOLO start automatically only with this F2G selection. Draw tight cup and
-infuser boxes in the active camera view; switch cameras to initialize its view.
+infuser boxes once in each camera view; both streams then remain active.
 External segmenters estimate **cup + infuser** only, with no Isaac mask fallback.
 They segment F2G's RGB captures and return masks with matching headers; the client
 reuses each capture's exact depth, calibration and render-time camera pose.
@@ -66,8 +77,9 @@ import runpy; runpy.run_path("/home/farhad/AssistWare/src/F2G/isaac_f2g_live.py"
 ```
 
 With Isaac masks, the window opens in **All three** mode: cup, infuser and blue plate together.
-Use the object dropdown for one object and the camera dropdown for **Camera**
-or **Clair**. Save sample writes captures under `src/F2G/outputs`.
+Each camera has its own F2G window. Use its object dropdown for one object.
+Save sample writes captures under `src/F2G/outputs`. Pausing or closing a
+camera's F2G window pauses that stream; its localisation poses expire to NaN.
 
 The client uses the selected masks, RGB, aligned metre Z-depth and camera
 intrinsics. The model estimates object pose; it does not receive simulator
