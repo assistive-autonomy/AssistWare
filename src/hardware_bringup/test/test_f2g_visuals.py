@@ -1,0 +1,108 @@
+"""F2G boxes preserve canonical pose and full extent while rejecting stale data."""
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+
+SPEC = importlib.util.spec_from_file_location(
+    'f2g_visuals', Path(__file__).parents[1]/'scripts/f2g_visuals.py')
+VISUALS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(VISUALS)
+
+
+def payload():
+    matrix = [[0., -1., 0., .4], [1., 0., 0., -.2], [0., 0., 1., .1], [0., 0., 0., 1.]]
+    return dict(frame_id='world', stamp=dict(sec=100, nanosec=100000000),
+                objects=dict(tea_cup=dict(T_world_obj=matrix, size_m=[.08, .09, .1])), inference_ms=50.)
+
+
+def test_canonical_box_uses_full_dimensions_and_pose_without_pivot_offset():
+    result = payload()
+    stamp, objects = VISUALS.decode_prediction(json.dumps(result), 100.2)
+    matrix, points = objects['tea_cup']
+    assert stamp == 100.1 and points.shape == (24, 3)
+    np.testing.assert_allclose(np.ptp(points, axis=0), [.08, .09, .1])
+    np.testing.assert_allclose(points.mean(axis=0), [0., 0., 0.], atol=1e-12)
+    world = points @ matrix[:3, :3].T+matrix[:3, 3]
+    np.testing.assert_allclose(world.mean(axis=0), [.4, -.2, .1])
+    np.testing.assert_allclose(np.ptp(world, axis=0), [.09, .08, .1])
+    for start, end in points.reshape(-1, 2, 3):
+        assert np.count_nonzero(start != end) == 1
+
+
+@pytest.mark.parametrize('change', [
+    lambda p: p.update(frame_id='camera_color_optical_frame'),
+    lambda p: p['stamp'].update(sec=97),
+    lambda p: p['stamp'].update(sec=101),
+    lambda p: p['stamp'].update(nanosec=10**9),
+    lambda p: p['objects']['tea_cup']['size_m'].__setitem__(0, -1.),
+    lambda p: p['objects']['tea_cup']['size_m'].__setitem__(0, float('nan')),
+    lambda p: p['objects']['tea_cup']['T_world_obj'][0].__setitem__(0, 2.),
+    lambda p: p['objects']['tea_cup']['T_world_obj'][0].__setitem__(3, float('nan')),
+    lambda p: p['objects']['tea_cup']['T_world_obj'][3].__setitem__(0, 1.),
+    lambda p: p['objects'].update(unknown=p['objects']['tea_cup']),
+])
+def test_invalid_world_predictions_are_rejected(change):
+    result = payload()
+    change(result)
+    with pytest.raises(ValueError):
+        VISUALS.decode_prediction(json.dumps(result), 100.2)
+
+
+def test_empty_complete_result_is_valid_and_clears_missing_objects():
+    result = payload()
+    result['objects'] = {}
+    _, objects = VISUALS.decode_prediction(json.dumps(result), 100.2)
+    assert objects == {}
+
+
+def test_real_usd_rotation_visibility_expiry_and_session_only_edits(monkeypatch):
+    pytest.importorskip('pxr')
+    from pxr import Gf, Usd, UsdGeom
+
+    class Node:
+        now = 100.2
+        def get_clock(self):
+            return SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=round(self.now*1e9)))
+        def create_subscription(self, *_):
+            return object()
+        def destroy_subscription(self, _):
+            pass
+
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.Xform.Define(stage, '/World')
+    model = UsdGeom.Xform.Define(stage, '/World/tea_cup')
+    model.AddScaleOp().Set(Gf.Vec3f(1.))
+    original = stage.GetRootLayer().ExportToString()
+    node = Node()
+    boxes = VISUALS.F2GVisuals(stage, node)
+    message = payload()
+    boxes.receive(SimpleNamespace(data=json.dumps(message)))
+    boxes.update()
+    curve = boxes.curves['tea_cup']
+    assert curve.GetWidthsInterpolation() == UsdGeom.Tokens.constant
+    assert curve.GetVisibilityAttr().Get() == UsdGeom.Tokens.inherited
+    assert boxes.curves['tea_infuser'].GetVisibilityAttr().Get() == UsdGeom.Tokens.invisible
+    points = np.array(curve.GetPointsAttr().Get())
+    matrix = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(curve.GetPrim()))
+    np.testing.assert_allclose(matrix, np.array(message['objects']['tea_cup']['T_world_obj']).T)
+    np.testing.assert_allclose((points @ matrix[:3, :3]+matrix[3, :3]).mean(axis=0), [.4, -.2, .1])
+    # A delayed older result cannot move the currently displayed box backwards.
+    old = payload(); old['stamp']['nanosec'] = 0
+    boxes.receive(SimpleNamespace(data=json.dumps(old)))
+    assert boxes.pending is None
+    node.now = 102.2
+    boxes.update()
+    assert curve.GetVisibilityAttr().Get() == UsdGeom.Tokens.invisible
+    node.now = 100.2
+    boxes.receive(SimpleNamespace(data=json.dumps(message)))
+    boxes.hide()
+    boxes.update()
+    assert boxes.pending is None and curve.GetVisibilityAttr().Get() == UsdGeom.Tokens.invisible
+    assert stage.GetRootLayer().ExportToString() == original
+    assert model.GetPrim().GetAttribute('xformOp:scale').Get() == Gf.Vec3f(1.)
+    boxes.close()

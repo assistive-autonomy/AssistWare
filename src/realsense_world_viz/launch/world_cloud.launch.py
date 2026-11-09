@@ -7,7 +7,7 @@ If the RealSense camera is already running:
 import math
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -57,8 +57,10 @@ def generate_launch_description():
             'align_depth.enable': 'true',
             'publish_tf': 'true',
         }.items(),
-        condition=IfCondition(LaunchConfiguration('start_camera')),
     )
+    # Keep application flags out of the vendor driver's launch-argument parser.
+    driver = GroupAction([driver], forwarding=False,
+                         condition=IfCondition(LaunchConfiguration('start_camera')))
 
     calibrator = Node(
         package='realsense_world_viz',

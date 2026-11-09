@@ -1,0 +1,8 @@
+realsense_f2g:
+  ros__parameters:
+    display: true
+    rate_hz: 15.0
+    max_request_hz: 5.0
+    http_timeout: 2.0
+    # Cup XYWH, then infuser XYWH. Zeros open interactive box selection.
+    camera_boxes: [0, 0, 0, 0, 0, 0, 0, 0]

@@ -1,0 +1,133 @@
+"""Measured F2G canonical boxes in USD world coordinates; no mesh-pivot assumptions."""
+import itertools
+import json
+import time
+
+import numpy as np
+
+
+OBJECTS = ('tea_cup', 'tea_infuser')
+SIGNS = np.array(list(itertools.product((-1., 1.), repeat=3)))
+EDGES = np.array([(i, j) for i in range(8) for j in range(i+1, 8)
+                  if np.count_nonzero(SIGNS[i] != SIGNS[j]) == 1])
+
+
+def box_points(size):
+    """Twelve line segments, centred at the canonical object origin, in metres."""
+    size = np.asarray(size, dtype=float)
+    if size.shape != (3,) or not np.isfinite(size).all() or np.any(size <= 0):
+        raise ValueError('F2G box extents must be three positive finite lengths')
+    return (SIGNS*size/2)[EDGES].reshape(-1, 3)
+
+
+def decode_prediction(data, now_s, timeout_s=2.):
+    if len(data) > 65536:
+        raise ValueError('Unexpectedly large F2G prediction')
+    result = json.loads(data)
+    stamp = result['stamp']
+    if (result['frame_id'] != 'world' or type(stamp['sec']) is not int
+            or type(stamp['nanosec']) is not int or not 0 <= stamp['sec'] < 2**31
+            or not 0 <= stamp['nanosec'] < 10**9):
+        raise ValueError('Expected a valid world-frame capture timestamp')
+    capture_s = stamp['sec']+stamp['nanosec']/1e9
+    if not -.05 <= now_s-capture_s <= timeout_s:
+        raise ValueError('F2G capture is stale or in the future')
+    objects = result['objects']
+    if not isinstance(objects, dict) or set(objects)-set(OBJECTS):
+        raise ValueError('Unexpected F2G objects')
+    accepted = {}
+    for name, prediction in objects.items():
+        matrix = np.asarray(prediction['T_world_obj'], dtype=float)
+        if (matrix.shape != (4, 4) or not np.isfinite(matrix).all()
+                or not np.allclose(matrix[3], [0, 0, 0, 1], atol=1e-5, rtol=0)
+                or not np.allclose(matrix[:3, :3].T @ matrix[:3, :3], np.eye(3), atol=.01, rtol=0)
+                or not np.isclose(np.linalg.det(matrix[:3, :3]), 1., atol=.01, rtol=0)):
+            raise ValueError('F2G pose must be a finite proper rigid transform')
+        accepted[name] = (matrix, box_points(prediction['size_m']))
+    return capture_s, accepted
+
+
+class F2GVisuals:
+    def __init__(self, stage, node=None, timeout_s=2.):
+        from pxr import Usd, UsdGeom
+        from std_msgs.msg import String
+
+        self.stage, self.timeout_s = stage, timeout_s
+        self.context = self.executor = None
+        if node is None:
+            import rclpy
+            from rclpy.context import Context
+            from rclpy.executors import SingleThreadedExecutor
+            from rclpy.signals import SignalHandlerOptions
+
+            self.context = Context()
+            rclpy.init(context=self.context, signal_handler_options=SignalHandlerOptions.NO)
+            node = rclpy.create_node('hardware_f2g_boxes', context=self.context, use_global_arguments=False)
+            self.executor = SingleThreadedExecutor(context=self.context)
+            self.executor.add_node(node)
+        self.node = node
+        self.pending, self.stamp, self.received = None, None, 0.
+        self.curves, self.transforms = {}, {}
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            UsdGeom.Xform.Define(stage, '/World/F2G')
+            for name, color in zip(OBJECTS, [(1., .45, .05), (0., .85, 1.)]):
+                curve = UsdGeom.BasisCurves.Define(stage, '/World/F2G/'+name)
+                curve.CreateTypeAttr(UsdGeom.Tokens.linear)
+                curve.CreateWrapAttr(UsdGeom.Tokens.nonperiodic)
+                curve.CreateCurveVertexCountsAttr([2]*12)
+                curve.CreatePointsAttr([(0., 0., 0.)]*24)
+                curve.CreateWidthsAttr([.002])
+                curve.SetWidthsInterpolation(UsdGeom.Tokens.constant)
+                curve.CreateDisplayColorAttr([color])
+                curve.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
+                self.curves[name] = curve
+                self.transforms[name] = UsdGeom.Xformable(curve).MakeMatrixXform()
+        self.subscription = node.create_subscription(String, '/hardware_bringup/f2g/predictions', self.receive, 1)
+
+    def receive(self, message):
+        try:
+            stamp, objects = decode_prediction(message.data, self.node.get_clock().now().nanoseconds/1e9,
+                                               self.timeout_s)
+            if self.stamp is None or stamp >= self.stamp:
+                self.pending = stamp, objects
+        except (ValueError, KeyError, TypeError, OverflowError):
+            pass
+
+    def update(self):
+        from pxr import Gf, Usd, UsdGeom
+
+        if self.executor is not None:
+            for _ in range(4):
+                self.executor.spin_once(timeout_sec=0.)
+        now = self.node.get_clock().now().nanoseconds/1e9
+        with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
+            if self.pending is not None:
+                self.stamp, objects = self.pending
+                self.pending, self.received = None, time.monotonic()
+                for name, curve in self.curves.items():
+                    curve.GetVisibilityAttr().Set(UsdGeom.Tokens.inherited if name in objects else UsdGeom.Tokens.invisible)
+                    if name in objects:
+                        matrix, points = objects[name]
+                        curve.GetPointsAttr().Set([Gf.Vec3f(*point) for point in points])
+                        self.transforms[name].Set(Gf.Matrix4d(*matrix.T.ravel().tolist()))
+            if (self.stamp is None or not -.05 <= now-self.stamp <= self.timeout_s
+                    or time.monotonic()-self.received > self.timeout_s):
+                for curve in self.curves.values():
+                    curve.GetVisibilityAttr().Set(UsdGeom.Tokens.invisible)
+
+    def hide(self):
+        """Invalidate captures from the previous camera registration."""
+        from pxr import Usd, UsdGeom
+
+        self.pending, self.stamp, self.received = None, None, 0.
+        with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
+            for curve in self.curves.values():
+                curve.GetVisibilityAttr().Set(UsdGeom.Tokens.invisible)
+
+    def close(self):
+        if self.executor is not None:
+            self.executor.shutdown()
+            self.node.destroy_node()
+            self.context.try_shutdown()
+        else:
+            self.node.destroy_subscription(self.subscription)

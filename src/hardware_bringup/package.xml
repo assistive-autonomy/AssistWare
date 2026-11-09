@@ -12,10 +12,15 @@
   <exec_depend>fr3_isaac</exec_depend>
   <exec_depend>realsense_world_viz</exec_depend>
   <exec_depend>realsense_object_tracker</exec_depend>
+  <exec_depend>f2g</exec_depend>
+  <exec_depend>sam2_segmentation</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>message_filters</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-scipy</exec_depend>

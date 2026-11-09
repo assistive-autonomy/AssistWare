@@ -36,6 +36,11 @@ F2G server in a separate terminal; wait for `READY`:
 bash ~/AssistWare/src/F2G/start_server.sh
 ```
 
+Real camera with SAM masks and 6D boxes:
+```bash
+ros2 launch hardware_bringup hardware.launch.py f2g:=true segmenter:=sam
+```
+
 Then launch simulation with F2G. Optional: `segmenter:=yolo` or `segmenter:=sam`; draw cup/infuser boxes in both views.
 ```bash
 ros2 launch fr3_isaac fr3.launch.py f2g:=true

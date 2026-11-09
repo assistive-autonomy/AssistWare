@@ -1,11 +1,13 @@
 """Resolve real launch scopes without starting cameras, trackers or Isaac."""
 import importlib.util
 from pathlib import Path
+import pytest
 
 from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, SetLaunchConfiguration
 from launch.actions import PopEnvironment, PopLaunchConfigurations, PushEnvironment, PushLaunchConfigurations
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
 
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -77,3 +79,21 @@ def test_static_mode_skips_both_hardware_includes(monkeypatch):
 def test_explicit_recalibration_flag_reaches_camera_launch(monkeypatch):
     context, groups = prepare_launch(monkeypatch, recalibrate="true")
     assert resolve_group(context, groups[0])[0]["recalibrate"] == "true"
+
+
+def test_f2g_sam_uses_one_real_camera_worker_without_yolo_trackers(monkeypatch, tmp_path):
+    interpreter = tmp_path / 'python'
+    interpreter.touch()
+    context, groups = prepare_launch(monkeypatch, f2g="true", segmenter="sam", sam_python=str(interpreter))
+    assert LAUNCH._validate_f2g(context) == []
+    assert len(resolve_group(context, groups[0])) == 1
+    assert resolve_group(context, groups[1]) == []
+    enabled = [action.node_executable for action in LAUNCH.generate_launch_description().entities
+               if isinstance(action, Node) and action.condition.evaluate(context)]
+    assert enabled == ['realsense_f2g.py', 'rviz2']
+
+
+def test_f2g_requires_real_camera_tracking(monkeypatch):
+    context, _ = prepare_launch(monkeypatch, f2g="true", tracking="false")
+    with pytest.raises(ValueError, match='tracking:=true'):
+        LAUNCH._validate_f2g(context)

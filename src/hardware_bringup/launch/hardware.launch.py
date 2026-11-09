@@ -11,7 +11,18 @@ from launch.event_handler import EventHandler
 from launch.events import Shutdown
 from launch.events.process import SignalProcess
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PathJoinSubstitution, PythonExpression
+from launch_ros.actions import Node
+
+
+def _validate_f2g(context):
+    if LaunchConfiguration("f2g").perform(context) == "true":
+        if LaunchConfiguration("tracking").perform(context) != "true":
+            raise ValueError("f2g:=true requires tracking:=true for the real camera.")
+        python = Path(LaunchConfiguration("sam_python").perform(context)).expanduser()
+        if not python.is_file():
+            raise ValueError(f"SAM Python was not found: {python}")
+    return []
 
 
 def _forward_signal(context, process):
@@ -47,7 +58,8 @@ def generate_launch_description():
         cmd=[PathJoinSubstitution([LaunchConfiguration("isaac_sim_path"), "python.sh"]),
              "--no-ros-env", str(script), "--scene", str(scene),
              "--headless", LaunchConfiguration("headless"),
-             "--tracking", LaunchConfiguration("tracking")],
+             "--tracking", LaunchConfiguration("tracking"),
+             "--f2g", LaunchConfiguration("f2g")],
         prefix=["/usr/bin/setsid"], env=env, output="screen",
         sigterm_timeout="30", sigkill_timeout="10",
         on_exit=[EmitEvent(event=Shutdown(reason="Hardware scene closed"))],
@@ -66,8 +78,23 @@ def generate_launch_description():
     tracker = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(Path(get_package_share_directory("realsense_object_tracker")) /
                                           "launch/tracking.launch.py")),
-        condition=IfCondition(LaunchConfiguration("tracking")),
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration("tracking"), "' == 'true' and '",
+            LaunchConfiguration("f2g"), "' == 'false'"])),
         launch_arguments={"rviz": LaunchConfiguration("rviz")}.items())
+    f2g_worker = Node(
+        package="hardware_bringup", executable="realsense_f2g.py", name="realsense_f2g",
+        prefix=[LaunchConfiguration("sam_python")], output="screen",
+        parameters=[LaunchConfiguration("f2g_params_file")],
+        condition=IfCondition(LaunchConfiguration("f2g")),
+    )
+    f2g_rviz = Node(
+        package="rviz2", executable="rviz2", name="object_tracker_rviz",
+        arguments=["-d", str(Path(get_package_share_directory("realsense_object_tracker")) / "rviz/tracking.rviz")],
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration("f2g"), "' == 'true' and '",
+            LaunchConfiguration("rviz"), "' == 'true'"])),
+    )
     return LaunchDescription([
         DeclareLaunchArgument("isaac_sim_path", default_value=EnvironmentVariable(
             "ISAAC_SIM_PATH", default_value=str(Path.home() / "isaacsim"))),
@@ -77,6 +104,12 @@ def generate_launch_description():
         DeclareLaunchArgument("rviz", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("calibration", default_value="board", choices=["table", "board"]),
         DeclareLaunchArgument("recalibrate", default_value="false", choices=["true", "false"]),
+        DeclareLaunchArgument("f2g", default_value="false", choices=["true", "false"]),
+        DeclareLaunchArgument("segmenter", default_value="sam", choices=["sam"]),
+        DeclareLaunchArgument("sam_python", default_value=PathJoinSubstitution([
+            EnvironmentVariable("SAM2_ROOT", default_value=str(Path.home() / "sam2_home")), ".venv/bin/python"])),
+        DeclareLaunchArgument("f2g_params_file", default_value=str(
+            Path(get_package_share_directory("hardware_bringup")) / "config/realsense_f2g.yaml")),
         # Common rigid XY refinement from the surveyed cup/infuser centres.
         DeclareLaunchArgument("camera_x", default_value="0.721899247249493"),
         DeclareLaunchArgument("camera_y", default_value="0.154011021000441"),
@@ -86,5 +119,6 @@ def generate_launch_description():
                 isinstance(event, SignalProcess) and event.process_matcher(process)),
             entities=[OpaqueFunction(function=_forward_signal, args=[process])],
         )),
-        GroupAction([world]), GroupAction([tracker]), process,
+        OpaqueFunction(function=_validate_f2g),
+        GroupAction([world]), GroupAction([tracker]), f2g_worker, f2g_rviz, process,
     ])

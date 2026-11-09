@@ -36,6 +36,7 @@ def main():
     parser.add_argument("--scene", required=True)
     parser.add_argument("--headless", choices=("true", "false"), default="false")
     parser.add_argument("--tracking", choices=("true", "false"), default="false")
+    parser.add_argument("--f2g", choices=("true", "false"), default="false")
     args = parser.parse_args()
 
     from isaacsim import SimulationApp
@@ -51,6 +52,7 @@ def main():
         signal.signal(signum, stop)
     exit_code = 0
     tracking = None
+    f2g_visuals = None
     try:
         import carb
         import omni.kit.app
@@ -86,16 +88,26 @@ def main():
                         raise RuntimeError("Could not enable Isaac's bundled ROS runtime")
                     from scene_tracking import SceneTracking
                     tracking = SceneTracking(stage)
+                    if args.f2g == "true":
+                        from f2g_visuals import F2GVisuals
+                        f2g_visuals = F2GVisuals(stage, node=tracking.node)
                 print("HARDWARE SCENE READY: living lab; physics and Play disabled.", flush=True)
                 ready = True
             if tracking is not None:
                 tracking.update()
+            if f2g_visuals is not None:
+                if tracking.calibration_status in (None, "ready"):
+                    f2g_visuals.update()
+                else:
+                    f2g_visuals.hide()
             app.update()
     except BaseException:
         exit_code = 1
         traceback.print_exc()
         raise
     finally:
+        if f2g_visuals is not None:
+            f2g_visuals.close()
         if tracking is not None:
             tracking.close()
         app.close(exit_code=exit_code)
