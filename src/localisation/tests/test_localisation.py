@@ -44,12 +44,15 @@ def rgbd_payload(camera="clair", objects=None):
 class LocalisationTests(unittest.TestCase):
     def setUp(self):
         self.node = localisation.Localisation.__new__(localisation.Localisation)
+        self.node.mode = 'sim'
+        self.node.stabilisers = {}
+        self.node.fusion_inputs, self.node.fusion_received = {}, {}
         self.node.names = ["tea_cup", "tea_infuser", "plate"]
         self.node.estimates = {}
-        self.node.pose_publishers = {source: Mock() for source in
-                                    ("camera", "clair", "rgbd_camera", "rgbd_clair")}
+        self.node.pose_publishers = {source: Mock() for source in localisation.OUTPUT_TOPICS | localisation.TRUTH_TOPICS}
         self.node.truth = None
         self.node.truth_received = None
+        self.node.truth_message = None
         self.node.echo = False
         self.logger = Mock()
         self.node.get_logger = Mock(return_value=self.logger)

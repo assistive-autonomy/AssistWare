@@ -48,7 +48,11 @@ ros2 launch fr3_isaac fr3.launch.py f2g:=true
 
 Localisation in another ROS terminal:
 ```bash
-ros2 launch localisation localisation.launch.py echo:=true
+ros2 launch localisation localisation.launch.py type:=sim echo:=true
+```
+For the real camera:
+```bash
+ros2 launch localisation localisation.launch.py type:=real echo:=true
 ```
 
 Ctrl+C stops each launch. Package READMEs contain standalone camera/mask commands.

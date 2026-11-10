@@ -2,10 +2,13 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1]/'scripts'))
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -105,4 +108,95 @@ def test_real_usd_rotation_visibility_expiry_and_session_only_edits(monkeypatch)
     assert boxes.pending is None and curve.GetVisibilityAttr().Get() == UsdGeom.Tokens.invisible
     assert stage.GetRootLayer().ExportToString() == original
     assert model.GetPrim().GetAttribute('xformOp:scale').Get() == Gf.Vec3f(1.)
+    boxes.close()
+
+
+def test_real_usd_takeover_and_raw_fallback_without_waiting_for_a_new_f2g_capture(monkeypatch):
+    pytest.importorskip('pxr')
+    from geometry_msgs.msg import PoseStamped
+    from pxr import Usd, UsdGeom
+    import stable_pose_override
+
+    mono = [5.]
+    monkeypatch.setattr(stable_pose_override.time, 'monotonic', lambda: mono[0])
+    class Node:
+        def get_clock(self):
+            return SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=100200000000))
+        def create_subscription(self, *_):
+            return object()
+        def destroy_subscription(self, _):
+            pass
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.Xform.Define(stage, '/World')
+    boxes = VISUALS.F2GVisuals(stage, Node())
+    message = payload()
+    boxes.receive(SimpleNamespace(data=json.dumps(message)))
+    boxes.update()
+    raw = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(boxes.curves['tea_cup'].GetPrim()))
+    stable = PoseStamped()
+    stable.header.frame_id = 'world'
+    stable.header.stamp.sec, stable.header.stamp.nanosec = 100, 100000000
+    stable.pose.position.x, stable.pose.position.y, stable.pose.position.z = .7, -.3, .05
+    stable.pose.orientation.w = 1.
+    boxes.overrides.receive(stable, 'tea_cup')
+    boxes.update()
+    matrix = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(boxes.curves['tea_cup'].GetPrim()))
+    np.testing.assert_allclose(matrix[3, :3], [.7, -.3, .05])
+    mono[0] += .601
+    boxes.update()  # No new raw capture is needed to restore the original box.
+    matrix = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(boxes.curves['tea_cup'].GetPrim()))
+    np.testing.assert_array_equal(matrix, raw)
+    assert boxes.curves['tea_cup'].ComputeVisibility() != UsdGeom.Tokens.invisible
+    boxes.close()
+
+
+def test_real_usd_missing_raw_object_coasts_only_while_stable_pose_and_geometry_are_fresh(monkeypatch):
+    pytest.importorskip('pxr')
+    from geometry_msgs.msg import PoseStamped
+    from pxr import Usd, UsdGeom
+    import stable_pose_override
+
+    mono = [5.]
+    monkeypatch.setattr(stable_pose_override.time, 'monotonic', lambda: mono[0])
+    class Node:
+        now = 100.2
+        def get_clock(self):
+            return SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=round(self.now*1e9)))
+        def create_subscription(self, *_):
+            return object()
+        def destroy_subscription(self, _):
+            pass
+    node = Node()
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.Xform.Define(stage, '/World')
+    boxes = VISUALS.F2GVisuals(stage, node)
+    boxes.receive(SimpleNamespace(data=json.dumps(payload())))
+    boxes.update()
+    stable = PoseStamped()
+    stable.header.frame_id = 'world'
+    stable.header.stamp.sec, stable.header.stamp.nanosec = 100, 100000000
+    stable.pose.position.x, stable.pose.orientation.w = .7, 1.
+    boxes.overrides.receive(stable, 'tea_cup')
+    missing = payload(); missing['objects'] = {}; missing['stamp']['nanosec'] = 150000000
+    boxes.receive(SimpleNamespace(data=json.dumps(missing)))
+    boxes.update()
+    curve = boxes.curves['tea_cup']
+    assert curve.ComputeVisibility() != UsdGeom.Tokens.invisible
+    assert np.array(UsdGeom.XformCache().GetLocalToWorldTransform(curve.GetPrim()))[3, 0] == .7
+    stable.pose.position.x = float('nan')
+    boxes.overrides.receive(stable, 'tea_cup')
+    boxes.update()
+    assert curve.ComputeVisibility() == UsdGeom.Tokens.invisible
+    stable.pose.position.x = .7
+    boxes.overrides.receive(stable, 'tea_cup')
+    boxes.update()
+    assert curve.ComputeVisibility() != UsdGeom.Tokens.invisible
+    mono[0] += .601
+    boxes.update()
+    assert curve.ComputeVisibility() == UsdGeom.Tokens.invisible
+    node.now = 102.2
+    stable.header.stamp.sec, stable.header.stamp.nanosec = 102, 200000000
+    boxes.overrides.receive(stable, 'tea_cup')
+    boxes.update()
+    assert curve.ComputeVisibility() == UsdGeom.Tokens.invisible
     boxes.close()

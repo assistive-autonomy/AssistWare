@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+from contextlib import nullcontext
 from concurrent.futures import Future
 from pathlib import Path
 import sys
@@ -186,3 +187,121 @@ def test_window_manager_close_errors_hide_preview_without_stopping_tracking(monk
     WORKER.RealSenseF2G.hide_preview(node)
     assert not node.display
     assert node.tracker is tracker and node.future is future and not future.cancelled()
+
+
+def test_preview_projects_stable_world_pose_using_matched_capture_and_restores_raw_on_timeout(monkeypatch):
+    from geometry_msgs.msg import PoseStamped
+    import stable_pose_override
+
+    mono = [5.]
+    monkeypatch.setattr(stable_pose_override.time, 'monotonic', lambda: mono[0])
+    node = SimpleNamespace(get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=100200000000)),
+                           create_subscription=lambda *_: object())
+    overrides = stable_pose_override.StablePoseOverrides(node)
+    world_camera = np.eye(4); world_camera[:3, 3] = [.5, -.2, .6]
+    frame = DATA.RgbdRectifier().capture(*inputs(), world_camera, 42)
+    camera_object = np.eye(4); camera_object[:3, 3] = [.02, -.03, .7]
+    result = dict(objects=dict(tea_cup=dict(T_cam_obj=camera_object.tolist(),
+        T_world_obj=(world_camera @ camera_object).tolist(), size_m=[.08, .09, .1])))
+    original = json.dumps(result)
+    masks = np.ones((2, 12, 16), dtype=bool)
+    projections = []
+    def render(rgb, mask, k, transform, size, **_):
+        assert rgb is frame['rgb'] and k is frame['K']
+        np.testing.assert_array_equal(mask, masks[0])
+        projections.append(np.asarray(transform).copy())
+        return np.zeros((*rgb.shape[:2], 4), np.uint8)
+    api = SimpleNamespace(pose_preview=render)
+    message = PoseStamped()
+    message.header.frame_id, message.header.stamp.sec = 'world', 100
+    message.pose.position.x, message.pose.position.y, message.pose.position.z = .7, -.3, .05
+    message.pose.orientation.w = 1.
+    overrides.receive(message, 'tea_cup')
+    image, active = DATA.display_preview(api, frame, masks, result, overrides, 100.2)
+    assert active and image.shape == (12, 16, 3)
+    expected = np.eye(4); expected[:3, 3] = [.2, -.1, -.55]
+    np.testing.assert_allclose(projections[-1], expected, atol=1e-12)
+    mono[0] += .601
+    _, active = DATA.display_preview(api, frame, masks, result, overrides, 100.2)
+    assert not active
+    np.testing.assert_array_equal(projections[-1], camera_object)
+    assert json.dumps(result) == original
+
+
+def test_short_f2g_gap_keeps_matched_localisation_boxes_in_the_rgb_window(monkeypatch):
+    from rclpy.time import Time
+
+    rgb, depth, info = inputs()
+    rgb.header.stamp = Time(seconds=101.3).to_msg()
+    frame = DATA.RgbdRectifier().capture(rgb, depth, info, np.eye(4), 42)
+    capture = dict(frame, stamp=dict(sec=100, nanosec=0))
+    masks = np.ones((2, 12, 16), dtype=bool)
+    result = dict(objects={})
+    node = SimpleNamespace(poll_result=lambda: None, pending=(rgb, depth, info), calibration_ready=True,
+        get_clock=lambda: SimpleNamespace(now=lambda: Time.from_msg(rgb.header.stamp)),
+        buffer=SimpleNamespace(lookup_transform=lambda *_: SimpleNamespace(transform=SimpleNamespace(
+            translation=SimpleNamespace(x=0., y=0., z=0.), rotation=SimpleNamespace(x=0., y=0., z=0., w=1.)))),
+        sequence=0, rectifier=SimpleNamespace(capture=lambda *_: frame), shape=frame['rgb'].shape,
+        boxes=[np.zeros(4), np.zeros(4)], torch=SimpleNamespace(autocast=lambda *_, **__: nullcontext(), bfloat16=None),
+        tracker=SimpleNamespace(process=lambda *_: masks), publish_surfaces=lambda *_: None,
+        future=Future(), last_request=5., request_interval=.2, display=True, last_preview_time=5.,
+        preview_context=(result, capture, masks), api=object(), overrides=object(), server_ready=True)
+    projected, shown = [], []
+    def preview(*args):
+        projected.append(args)
+        return np.zeros((12, 16, 3), np.uint8), True
+    monkeypatch.setattr(WORKER, 'display_preview', preview)
+    monkeypatch.setattr(WORKER.time, 'monotonic', lambda: 6.3)
+    monkeypatch.setattr(cv2, 'putText', lambda image, label, *_: shown.append(label))
+    monkeypatch.setattr(cv2, 'imshow', lambda *_: None)
+    WORKER.RealSenseF2G.process(node)
+    assert projected and projected[0][1] is capture
+    assert shown[-1].startswith('Localisation poses')
+    # A fully stale capture still disappears rather than displaying it forever.
+    node.pending = (rgb, depth, info)
+    monkeypatch.setattr(WORKER.time, 'monotonic', lambda: 7.1)
+    WORKER.RealSenseF2G.process(node)
+    assert len(projected) == 1
+    assert shown[-1].startswith('F2G raw poses')
+
+
+def test_rgb_missing_object_uses_current_capture_camera_with_stable_cached_geometry(monkeypatch):
+    from geometry_msgs.msg import PoseStamped
+    import stable_pose_override
+
+    mono = [5.]
+    monkeypatch.setattr(stable_pose_override.time, 'monotonic', lambda: mono[0])
+    node = SimpleNamespace(get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=100200000000)),
+                           create_subscription=lambda *_: object())
+    overrides = stable_pose_override.StablePoseOverrides(node)
+    camera = np.eye(4); camera[:3, 3] = [.5, -.2, .6]
+    frame = DATA.RgbdRectifier().capture(*inputs(), camera, 42)
+    masks = np.zeros((2, 12, 16), dtype=bool)
+    raw_camera = np.eye(4); raw_camera[2, 3] = .7
+    result = dict(objects=dict(tea_cup=dict(T_cam_obj=raw_camera.tolist(),
+        T_world_obj=(camera @ raw_camera).tolist(), size_m=[.08, .09, .1])))
+    matrices = []
+    def render(rgb, mask, k, matrix, size, **_):
+        matrices.append(np.asarray(matrix).copy())
+        return np.zeros((*rgb.shape[:2], 4), np.uint8)
+    api = SimpleNamespace(pose_preview=render)
+    DATA.display_preview(api, frame, masks, result, overrides, 100.2)
+    stable = PoseStamped()
+    stable.header.frame_id, stable.header.stamp.sec = 'world', 100
+    stable.pose.position.x, stable.pose.position.y, stable.pose.position.z = .7, -.3, .05
+    stable.pose.orientation.w = 1.
+    overrides.receive(stable, 'tea_cup')
+    current = dict(frame, T_world_optical=camera.copy())
+    current['T_world_optical'][0, 3] += .1
+    empty = dict(objects={})
+    image, active = DATA.display_preview(api, current, masks, empty, overrides, 100.2)
+    assert image is not None and active
+    np.testing.assert_allclose(matrices[-1][:3, 3], [.1, -.1, -.55], atol=1e-12)
+    mono[0] += .601
+    image, active = DATA.display_preview(api, current, masks, empty, overrides, 100.2)
+    assert image is None and not active
+    overrides.receive(stable, 'tea_cup')
+    stable.pose.position.z = float('nan')
+    overrides.receive(stable, 'tea_cup')
+    assert DATA.display_preview(api, current, masks, empty, overrides, 100.2) == (None, False)
+    assert empty == dict(objects={}) and len(result['objects']) == 1

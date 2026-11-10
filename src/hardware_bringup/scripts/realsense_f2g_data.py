@@ -8,6 +8,29 @@ import numpy as np
 OBJECTS = ('tea_cup', 'tea_infuser')
 
 
+def display_preview(api, frame, masks, result, overrides, now_s):
+    """Project optional world-pose overrides onto the original captured RGB."""
+    preview, stable = None, False
+    world_camera = np.linalg.inv(frame['T_world_optical'])
+    capture_s = frame['stamp']['sec']+frame['stamp']['nanosec']/1e9
+    for index, name in enumerate(OBJECTS):
+        prediction = result['objects'].get(name)
+        if prediction is None:
+            selected = overrides.select_missing(name, now_s)
+            if selected is None:
+                continue
+            matrix, size, active = selected
+            camera_object = world_camera @ matrix
+        else:
+            matrix, size, active = overrides.select(name, np.asarray(prediction['T_world_obj']),
+                                                    prediction['size_m'], now_s, capture_s)
+            camera_object = world_camera @ matrix if active else np.asarray(prediction['T_cam_obj'])
+        preview = api.pose_preview(frame['rgb'], masks[index], frame['K'], camera_object, size,
+                                   rgba=preview, box_color=((255, 180, 40), (40, 220, 255))[index])
+        stable |= active
+    return (cv2.cvtColor(preview, cv2.COLOR_RGBA2BGR) if preview is not None else None), stable
+
+
 def image_array(message, dtype, channels=1):
     dtype = np.dtype(dtype).newbyteorder('>' if message.is_bigendian else '<')
     minimum = message.width * channels * dtype.itemsize

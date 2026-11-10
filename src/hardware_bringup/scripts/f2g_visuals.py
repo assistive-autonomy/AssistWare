@@ -66,7 +66,10 @@ class F2GVisuals:
             self.executor = SingleThreadedExecutor(context=self.context)
             self.executor.add_node(node)
         self.node = node
+        from stable_pose_override import StablePoseOverrides
+        self.overrides = StablePoseOverrides(node)
         self.pending, self.stamp, self.received = None, None, 0.
+        self.objects = {}
         self.curves, self.transforms = {}, {}
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             UsdGeom.Xform.Define(stage, '/World/F2G')
@@ -102,29 +105,37 @@ class F2GVisuals:
         now = self.node.get_clock().now().nanoseconds/1e9
         with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
             if self.pending is not None:
-                self.stamp, objects = self.pending
+                self.stamp, self.objects = self.pending
                 self.pending, self.received = None, time.monotonic()
-                for name, curve in self.curves.items():
-                    curve.GetVisibilityAttr().Set(UsdGeom.Tokens.inherited if name in objects else UsdGeom.Tokens.invisible)
-                    if name in objects:
-                        matrix, points = objects[name]
-                        curve.GetPointsAttr().Set([Gf.Vec3f(*point) for point in points])
-                        self.transforms[name].Set(Gf.Matrix4d(*matrix.T.ravel().tolist()))
-            if (self.stamp is None or not -.05 <= now-self.stamp <= self.timeout_s
-                    or time.monotonic()-self.received > self.timeout_s):
-                for curve in self.curves.values():
-                    curve.GetVisibilityAttr().Set(UsdGeom.Tokens.invisible)
+            fresh = (self.stamp is not None and -.05 <= now-self.stamp <= self.timeout_s
+                     and time.monotonic()-self.received <= self.timeout_s)
+            for name, curve in self.curves.items():
+                selected = None
+                if fresh and name in self.objects:
+                    matrix, points = self.objects[name]
+                    selected = self.overrides.select(name, matrix, np.ptp(points, axis=0), now, self.stamp)
+                else:
+                    selected = self.overrides.select_missing(name, now)
+                visible = selected is not None
+                curve.GetVisibilityAttr().Set(UsdGeom.Tokens.inherited if visible else UsdGeom.Tokens.invisible)
+                if visible:
+                    matrix, size, _ = selected
+                    curve.GetPointsAttr().Set([Gf.Vec3f(*point) for point in box_points(size)])
+                    self.transforms[name].Set(Gf.Matrix4d(*matrix.T.ravel().tolist()))
 
     def hide(self):
         """Invalidate captures from the previous camera registration."""
         from pxr import Usd, UsdGeom
 
         self.pending, self.stamp, self.received = None, None, 0.
+        self.objects.clear()
+        self.overrides.clear()
         with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
             for curve in self.curves.values():
                 curve.GetVisibilityAttr().Set(UsdGeom.Tokens.invisible)
 
     def close(self):
+        self.overrides.close()
         if self.executor is not None:
             self.executor.shutdown()
             self.node.destroy_node()

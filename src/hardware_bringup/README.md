@@ -22,6 +22,8 @@ ros2 launch hardware_bringup hardware.launch.py f2g:=true segmenter:=sam
 ```
 Draw cup, then infuser boxes; Enter accepts. `R` redraws, `Q` hides the preview. Orange/cyan 6D boxes update in Isaac.
 
+Optional stable boxes: run `ros2 launch localisation localisation.launch.py type:=real` in another terminal. Stopping localisation restores raw F2G boxes automatically.
+
 After moving the camera: place the board at its **same registered position and orientation**. Keep both still.
 ```bash
 ros2 launch hardware_bringup hardware.launch.py recalibrate:=true

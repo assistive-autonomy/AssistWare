@@ -22,7 +22,8 @@ from std_msgs.msg import Header, String
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker
 
-from realsense_f2g_data import OBJECTS, RgbdRectifier, infer_frame, transform_matrix
+from realsense_f2g_data import OBJECTS, RgbdRectifier, display_preview, infer_frame, transform_matrix
+from stable_pose_override import StablePoseOverrides
 
 
 WINDOW = 'RealSense | SAM + F2G'
@@ -79,6 +80,7 @@ class RealSenseF2G(Node):
         self.sync.registerCallback(self.receive)
         self.create_subscription(String, '/hardware_bringup/calibration_status', self.calibration, 1)
         self.publisher = self.create_publisher(String, '/hardware_bringup/f2g/predictions', 1)
+        self.overrides = StablePoseOverrides(self)
         self.surfaces = {name: [self.create_publisher(kind, f'/object_tracker/{name}/{suffix}', 1)
             for kind, suffix in [(PointCloud2, 'points'), (PoseStamped, 'pose'), (Marker, 'centre_marker'),
                                  (String, 'status')]] for name in OBJECTS}
@@ -88,6 +90,7 @@ class RealSenseF2G(Node):
         self.calibration_ready = True
         self.last_request = self.last_frame = self.last_preview_time = self.last_notice = 0.
         self.preview = None
+        self.preview_context = None
         self.shape = None
         self.server_ready = False
         self.get_logger().info('Waiting for calibrated RGB-D. Draw cup, then infuser. R redraws; Q hides preview.')
@@ -98,6 +101,8 @@ class RealSenseF2G(Node):
             self.generation += 1
             self.pending = None
             self.preview = None
+            self.preview_context = None
+            self.overrides.clear()
         self.calibration_ready = ready
 
     def receive(self, rgb, depth, info):
@@ -155,7 +160,8 @@ class RealSenseF2G(Node):
     def poll_result(self):
         if self.future is None or not self.future.done():
             return
-        future, (generation, created) = self.future, self.request_metadata
+        future = self.future
+        generation, created, *context = self.request_metadata
         self.future = None
         try:
             result, preview = future.result()
@@ -163,6 +169,7 @@ class RealSenseF2G(Node):
                 return
             self.publisher.publish(String(data=json.dumps(result, allow_nan=False)))
             self.preview, self.last_preview_time = preview, time.monotonic()
+            self.preview_context = (result, *context) if context else None
             if result['objects']:
                 if not self.server_ready:
                     self.get_logger().info('F2G server connected; real-world 6D poses active.')
@@ -196,6 +203,8 @@ class RealSenseF2G(Node):
             self.tracker.reset()
             self.boxes = None
             self.generation += 1
+            self.preview_context = None
+            self.overrides.clear()
         self.shape = shape
         if self.boxes is None:
             self.boxes = self.select_boxes(frame['rgb'])
@@ -207,8 +216,9 @@ class RealSenseF2G(Node):
         self.publish_surfaces(frame, masks)
         now = time.monotonic()
         if self.future is None and now-self.last_request >= self.request_interval:
-            self.future = self.pool.submit(infer_frame, self.api, frame, masks.copy(), self.timeout)
-            self.request_metadata = (self.generation, now)
+            request_masks = masks.copy()
+            self.future = self.pool.submit(infer_frame, self.api, frame, request_masks, self.timeout)
+            self.request_metadata = (self.generation, now, frame, request_masks)
             self.last_request = now
         if self.display:
             preview = cv2.cvtColor(frame['rgb'], cv2.COLOR_RGB2BGR)
@@ -216,9 +226,16 @@ class RealSenseF2G(Node):
             for mask, color in zip(masks, COLORS):
                 overlay[mask] = color
             preview = cv2.addWeighted(preview, .65, overlay, .35, 0)
-            if self.preview is not None and now-self.last_preview_time < 1.:
-                preview = self.preview.copy()  # Pose boxes always use their exact captured RGB.
+            stable = False
+            if self.preview_context is not None and now-self.last_preview_time < 2.:
+                result, capture, capture_masks = self.preview_context
+                boxes, stable = display_preview(self.api, capture, capture_masks, result, self.overrides,
+                                               self.get_clock().now().nanoseconds/1e9)
+                if boxes is not None:
+                    preview = boxes  # Both raw and stabilised boxes use their exact captured RGB.
             label = 'F2G connected' if self.server_ready else 'Waiting for F2G server; SAM is tracking'
+            if self.server_ready:
+                label = 'Localisation poses' if stable else 'F2G raw poses'
             cv2.putText(preview, label+' | R: redraw, Q: hide', (12, 28), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 255, 255), 1)
             cv2.imshow(WINDOW, preview)
 
@@ -239,6 +256,7 @@ class RealSenseF2G(Node):
         if self.future is not None:
             self.future.cancel()
         self.pool.shutdown(wait=True, cancel_futures=True)
+        self.overrides.close()
         if self.display:
             self.hide_preview()
 
@@ -262,6 +280,8 @@ def main(args=None):
                     node.boxes = None
                     node.tracker.reset()
                     node.preview = None
+                    node.preview_context = None
+                    node.overrides.clear()
                     node.generation += 1
                 elif key in (ord('q'), ord('Q')) or node.preview_closed():
                     node.hide_preview()
