@@ -59,6 +59,8 @@ def generate_launch_description():
              "--no-ros-env", str(script), "--scene", str(scene),
              "--headless", LaunchConfiguration("headless"),
              "--tracking", LaunchConfiguration("tracking"),
+             "--robot-state", LaunchConfiguration("robot_state"),
+             "--joint-prefix", LaunchConfiguration("robot_joint_prefix"),
              "--f2g", LaunchConfiguration("f2g")],
         prefix=["/usr/bin/setsid"], env=env, output="screen",
         sigterm_timeout="30", sigkill_timeout="10",
@@ -95,11 +97,24 @@ def generate_launch_description():
             "'", LaunchConfiguration("f2g"), "' == 'true' and '",
             LaunchConfiguration("rviz"), "' == 'true'"])),
     )
+    robot_states = Node(
+        package="hardware_bringup", executable="robot_state_relay.py", name="robot_state_relay",
+        parameters=[{"remote_host": LaunchConfiguration("robot_host"),
+                     "container": LaunchConfiguration("robot_container"),
+                     "remote_topic": LaunchConfiguration("robot_joint_topic")}],
+        condition=IfCondition(LaunchConfiguration("robot_state")), output="screen",
+    )
     return LaunchDescription([
         DeclareLaunchArgument("isaac_sim_path", default_value=EnvironmentVariable(
             "ISAAC_SIM_PATH", default_value=str(Path.home() / "isaacsim"))),
         DeclareLaunchArgument("headless", default_value="false", choices=["true", "false"]),
         DeclareLaunchArgument("tracking", default_value="true", choices=["true", "false"]),
+        DeclareLaunchArgument("robot_state", default_value="true", choices=["true", "false"],
+                              description="Mirror measured robot joints without commanding the robot"),
+        DeclareLaunchArgument("robot_host", default_value="robot@192.168.106.24"),
+        DeclareLaunchArgument("robot_container", default_value="cooked_deploy"),
+        DeclareLaunchArgument("robot_joint_topic", default_value="/clare/joint_states"),
+        DeclareLaunchArgument("robot_joint_prefix", default_value="clare_"),
         DeclareLaunchArgument("start_camera", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("rviz", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("calibration", default_value="board", choices=["table", "board"]),
@@ -120,5 +135,5 @@ def generate_launch_description():
             entities=[OpaqueFunction(function=_forward_signal, args=[process])],
         )),
         OpaqueFunction(function=_validate_f2g),
-        GroupAction([world]), GroupAction([tracker]), f2g_worker, f2g_rviz, process,
+        GroupAction([world]), GroupAction([tracker]), f2g_worker, f2g_rviz, robot_states, process,
     ])

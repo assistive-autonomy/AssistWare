@@ -36,6 +36,8 @@ def main():
     parser.add_argument("--scene", required=True)
     parser.add_argument("--headless", choices=("true", "false"), default="false")
     parser.add_argument("--tracking", choices=("true", "false"), default="false")
+    parser.add_argument("--robot-state", choices=("true", "false"), default="false")
+    parser.add_argument("--joint-prefix", default="clare_")
     parser.add_argument("--f2g", choices=("true", "false"), default="false")
     args = parser.parse_args()
 
@@ -53,6 +55,7 @@ def main():
     exit_code = 0
     tracking = None
     f2g_visuals = None
+    robot_joints = None
     try:
         import carb
         import omni.kit.app
@@ -82,19 +85,26 @@ def main():
             timeline.stop()
             if not ready and not context.get_stage_loading_status()[2]:
                 align_robot_x(stage)
-                if args.tracking == "true":
+                if args.tracking == "true" or args.robot_state == "true":
                     manager = omni.kit.app.get_app().get_extension_manager()
                     if not manager.set_extension_enabled_immediate("isaacsim.ros2.core", True):
                         raise RuntimeError("Could not enable Isaac's bundled ROS runtime")
+                if args.tracking == "true":
                     from scene_tracking import SceneTracking
                     tracking = SceneTracking(stage)
                     if args.f2g == "true":
                         from f2g_visuals import F2GVisuals
                         f2g_visuals = F2GVisuals(stage, node=tracking.node)
+                if args.robot_state == "true":
+                    from robot_joint_mirror import RobotJointMirror
+                    robot_joints = RobotJointMirror(stage, node=tracking.node if tracking else None,
+                                                   joint_prefix=args.joint_prefix)
                 print("HARDWARE SCENE READY: living lab; physics and Play disabled.", flush=True)
                 ready = True
             if tracking is not None:
                 tracking.update()
+            if robot_joints is not None:
+                robot_joints.update()
             if f2g_visuals is not None:
                 if tracking.calibration_status in (None, "ready"):
                     f2g_visuals.update()
@@ -108,6 +118,8 @@ def main():
     finally:
         if f2g_visuals is not None:
             f2g_visuals.close()
+        if robot_joints is not None:
+            robot_joints.close()
         if tracking is not None:
             tracking.close()
         app.close(exit_code=exit_code)

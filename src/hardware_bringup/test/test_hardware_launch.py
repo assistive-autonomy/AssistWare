@@ -90,10 +90,23 @@ def test_f2g_sam_uses_one_real_camera_worker_without_yolo_trackers(monkeypatch, 
     assert resolve_group(context, groups[1]) == []
     enabled = [action.node_executable for action in LAUNCH.generate_launch_description().entities
                if isinstance(action, Node) and action.condition.evaluate(context)]
-    assert enabled == ['realsense_f2g.py', 'rviz2']
+    assert enabled == ['realsense_f2g.py', 'rviz2', 'robot_state_relay.py']
 
 
 def test_f2g_requires_real_camera_tracking(monkeypatch):
     context, _ = prepare_launch(monkeypatch, f2g="true", tracking="false")
     with pytest.raises(ValueError, match='tracking:=true'):
         LAUNCH._validate_f2g(context)
+
+
+def test_joint_relay_is_enabled_by_default_and_can_be_disabled(monkeypatch):
+    context, _ = prepare_launch(monkeypatch)
+    enabled = [action.node_executable for action in LAUNCH.generate_launch_description().entities
+               if isinstance(action, Node) and action.condition.evaluate(context)]
+    assert enabled == ['robot_state_relay.py']
+    assert context.launch_configurations['robot_host'] == 'robot@192.168.106.24'
+    assert context.launch_configurations['robot_joint_topic'] == '/clare/joint_states'
+    assert context.launch_configurations['robot_joint_prefix'] == 'clare_'
+    context.launch_configurations['robot_state'] = 'false'
+    assert not [action for action in LAUNCH.generate_launch_description().entities
+                if isinstance(action, Node) and action.condition.evaluate(context)]

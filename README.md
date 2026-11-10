@@ -16,9 +16,15 @@ source /opt/ros/jazzy/setup.bash
 source ~/AssistWare/install/setup.bash
 ```
 
-Hardware: saved camera calibration, no board needed.
+Robot connection: enable FCI in Desk; keep this terminal open.
+```bash
+bash ~/AssistWare/src/hardware_bringup/scripts/start_robot.sh
+```
+
+Hardware in another terminal: saved camera calibration, no board needed.
 ```bash
 ros2 launch hardware_bringup hardware.launch.py
+ros2 launch hardware_bringup hardware.launch.py robot_state:=false
 ```
 
 After moving the camera, place the board at its same registered position/orientation. Keep still until `BOARD CALIBRATED`; then remove it if needed.
@@ -43,7 +49,7 @@ ros2 launch hardware_bringup hardware.launch.py f2g:=true segmenter:=sam
 
 Then launch simulation with F2G. Optional: `segmenter:=yolo` or `segmenter:=sam`; draw cup/infuser boxes in both views.
 ```bash
-ros2 launch fr3_isaac fr3.launch.py f2g:=true
+ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=sam
 ```
 
 Localisation in another ROS terminal:
