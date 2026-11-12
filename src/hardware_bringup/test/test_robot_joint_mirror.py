@@ -176,6 +176,75 @@ def test_sample_that_expires_before_render_is_never_applied_and_fresh_recovery_i
     mirror.close()
 
 
+def test_measured_fingers_open_oppositely_in_metres_without_moving_arm_or_base(usd):
+    from pxr import Sdf
+
+    Gf, UsdGeom, UsdPhysics = usd.Gf, usd.UsdGeom, usd.UsdPhysics
+    stage = artificial_stage(usd)
+    hand = UsdGeom.Xform.Define(stage, '/World/fr3/hand').GetPrim()
+    fixed = UsdPhysics.FixedJoint.Define(stage, '/World/fr3/link7/hand_joint')
+    fixed.CreateBody0Rel().SetTargets(['/World/fr3/link7'])
+    fixed.CreateBody1Rel().SetTargets([hand.GetPath()])
+    fixed.CreateLocalPos0Attr(Gf.Vec3f(.02, .01, .04))
+    fixed.CreateLocalRot0Attr(Gf.Quatf(Gf.Rotation(Gf.Vec3d.ZAxis(), -30.).GetQuat()))
+    fixed.CreateLocalPos1Attr(Gf.Vec3f(0.))
+    fixed.CreateLocalRot1Attr(Gf.Quatf(1., Gf.Vec3f(0.)))
+    fingers = []
+    for i, sign in ((1, 1.), (2, -1.)):
+        body = UsdGeom.Xform.Define(stage, f'/World/fr3/finger{i}').GetPrim()
+        joint = UsdPhysics.PrismaticJoint.Define(stage, f'/World/fr3/hand/fr3_finger_joint{i}')
+        joint.CreateBody0Rel().SetTargets([hand.GetPath()])
+        joint.CreateBody1Rel().SetTargets([body.GetPath()])
+        joint.CreateLocalPos0Attr(Gf.Vec3f(0., sign*.002, .01))
+        joint.CreateLocalRot0Attr(Gf.Quatf(Gf.Rotation(Gf.Vec3d.ZAxis(), 0. if i == 1 else 180.).GetQuat()))
+        joint.CreateLocalPos1Attr(Gf.Vec3f(0.))
+        joint.CreateLocalRot1Attr(Gf.Quatf(1., Gf.Vec3f(0.)))
+        joint.CreateAxisAttr('Y')
+        joint.CreateLowerLimitAttr(0.)
+        joint.CreateUpperLimitAttr(.04)
+        state = joint.GetPrim().CreateAttribute('state:linear:physics:position', Sdf.ValueTypeNames.Float)
+        state.Set(0.)
+        fingers.append((body, state, sign))
+    source = stage.GetRootLayer().ExportToString()
+    root, base = stage.GetPrimAtPath('/World/fr3'), stage.GetPrimAtPath('/World/fr3/link0')
+    before = [np.array(UsdGeom.XformCache().GetLocalToWorldTransform(prim)) for prim in (root, base)]
+    mirror = MIRROR.RobotJointMirror(stage, node=Node())
+    names = ['clare_'+name for name in MIRROR.ARM_JOINTS+MIRROR.FINGER_JOINTS]
+    mirror.receive(message(Q+[0., 0.], names))
+    mirror.update()
+    cache = UsdGeom.XformCache()
+    arm_before = [np.array(cache.GetLocalToWorldTransform(stage.GetPrimAtPath(f'/World/fr3/link{i}')))
+                  for i in range(1, 8)]
+    hand_world = np.array(cache.GetLocalToWorldTransform(hand)).T
+    # The fixed hand must follow the measured wrist, including its mounting rotation.
+    mount = np.eye(4)
+    angle = math.radians(-30.)
+    mount[:3,:3] = [[math.cos(angle), -math.sin(angle), 0.],
+                     [math.sin(angle), math.cos(angle), 0.], [0., 0., 1.]]
+    mount[:3,3] = [.02, .01, .04]
+    np.testing.assert_allclose(hand_world, arm_before[-1].T @ mount, atol=3e-8)
+    for stamp, opening in ((100.01, [.0399, .0387]), (100.02, [0., 0.]), (100.03, [.0399, .0387])):
+        # Reverse the complete wire arrays so finger handling cannot depend on their order.
+        mirror.receive(message((Q+opening)[::-1], names[::-1], stamp=stamp))
+        mirror.update()
+        cache = UsdGeom.XformCache()
+        for (body, state, sign), value in zip(fingers, opening):
+            expected = np.eye(4)
+            expected[:3,:3] = np.diag([sign, sign, 1.])
+            expected[:3,3] = [0., sign*(.002+value), .01]
+            actual = np.array(cache.GetLocalToWorldTransform(body)).T
+            np.testing.assert_allclose(actual, hand_world @ expected, atol=3e-8)
+            assert state.Get() == pytest.approx(value, abs=2e-9)
+        for i, original in enumerate(arm_before, 1):
+            np.testing.assert_array_equal(np.array(cache.GetLocalToWorldTransform(
+                stage.GetPrimAtPath(f'/World/fr3/link{i}'))), original)
+        for prim, original in zip((root, base), before):
+            np.testing.assert_array_equal(np.array(cache.GetLocalToWorldTransform(prim)), original)
+        assert root.GetAttribute('xformOp:scale').Get() == Gf.Vec3f(1.)
+        assert stage.GetRootLayer().ExportToString() == source
+    mirror.close()
+
+
 def test_official_fr3_asset_fk_matches_independent_urdf_and_fixed_hand_follows(usd):
     asset = Path('/tmp/assistware-fr3-asset-audit/fr3.usd')
     urdf = Path('/home/farhad/isaacsim/extsDeprecated/isaacsim.robot_motion.motion_generation/motion_policy_configs/FR3/fr3.urdf')

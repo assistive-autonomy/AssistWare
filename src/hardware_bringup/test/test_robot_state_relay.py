@@ -3,6 +3,7 @@ import ast
 import importlib.util
 import io
 import json
+import math
 from pathlib import Path
 import shlex
 from types import SimpleNamespace
@@ -17,6 +18,79 @@ SPEC = importlib.util.spec_from_file_location('robot_state_relay',
     Path(__file__).parents[1]/'scripts/robot_state_relay.py')
 RELAY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RELAY)
+
+# Run the actual inline merger, without starting ROS, SSH or robot processes.
+MERGE_SCOPE = {'math': math}
+MERGE_AST = next(item for item in ast.parse(RELAY.REMOTE_READER).body
+                 if isinstance(item, ast.FunctionDef) and item.name == 'measured_state')
+exec(compile(ast.Module(body=[MERGE_AST], type_ignores=[]), '<remote merger>', 'exec'), MERGE_SCOPE)
+MEASURED_STATE = MERGE_SCOPE['measured_state']
+
+
+def joint_message(names, positions, velocity=None, effort=None, stamp=100.):
+    sec, ns = divmod(round(stamp*1e9), 10**9)
+    return SimpleNamespace(name=names, position=positions,
+        velocity=[] if velocity is None else velocity, effort=[] if effort is None else effort,
+        header=SimpleNamespace(frame_id='base', stamp=SimpleNamespace(sec=sec, nanosec=ns)))
+
+
+def aggregate():
+    names = [f'clare_fr3_joint{i}' for i in range(1, 8)]+['clare_fr3_finger_joint1', 'clare_fr3_finger_joint2']
+    return joint_message(names, [.1]*7+[0., 0.], [.2]*7+[0., 0.], [.3]*7+[0., 0.])
+
+
+@pytest.mark.parametrize('prefix', ['', 'clare_'])
+def test_direct_gripper_measurements_override_aggregate_defaults_with_exact_names(prefix):
+    arm = aggregate()
+    # Reversed source order and different openings expose incorrect index/mimic assumptions.
+    hand = joint_message([prefix+'fr3_finger_joint2', prefix+'fr3_finger_joint1'],
+                         [.035, .039], [.002, .001], [.02, .01])
+    data = MEASURED_STATE(arm, hand, 100_100_000_000)
+    assert data['name'] == arm.name
+    assert data['position'] == [.1]*7+[.039, .035]
+    assert data['velocity'] == [.2]*7+[.001, .002]
+    assert data['effort'] == [.3]*7+[.01, .02]
+    assert data['capture_age'] == pytest.approx(.1)
+    assert arm.position[-2:] == [0., 0.] and hand.position == [.035, .039]
+
+
+@pytest.mark.parametrize('hand', [None,
+    joint_message(['fr3_finger_joint1', 'fr3_finger_joint2'], [.039]*2, stamp=99.5),
+    joint_message(['fr3_finger_joint1', 'fr3_finger_joint2'], [.039]*2, stamp=100.2),
+    joint_message(['fr3_finger_joint1'], [.039]),
+    joint_message(['fr3_finger_joint1', 'fr3_finger_joint2'], [.039]),
+    joint_message(['fr3_finger_joint1', 'fr3_finger_joint1', 'fr3_finger_joint2'], [.039]*3),
+    joint_message(['fr3_finger_joint1', 'clare_fr3_finger_joint1', 'fr3_finger_joint2'], [.039]*3),
+    joint_message(['fr3_finger_joint1', 'fr3_finger_joint2'], [float('nan'), .039]),
+])
+def test_missing_stale_future_or_ambiguous_gripper_omits_defaults_and_preserves_arm(hand):
+    data = MEASURED_STATE(aggregate(), hand, 100_100_000_000)
+    assert data['name'] == [f'clare_fr3_joint{i}' for i in range(1, 8)]
+    assert data['position'] == [.1]*7
+    assert data['velocity'] == [.2]*7 and data['effort'] == [.3]*7
+
+
+def test_gripper_optional_vectors_are_not_invented_and_arm_only_inputs_gain_fingers():
+    arm = aggregate()
+    hand = joint_message(['fr3_finger_joint1', 'fr3_finger_joint2'], [.039]*2)
+    data = MEASURED_STATE(arm, hand, 100_100_000_000)
+    assert data['velocity'] == [] and data['effort'] == []
+    arm = joint_message(arm.name[:7], arm.position[:7])
+    data = MEASURED_STATE(arm, hand, 100_100_000_000)
+    assert data['position'] == [.1]*7+[.039]*2
+    assert len(data['name']) == 9
+    assert data['velocity'] == [] and data['effort'] == []
+
+
+def test_oldest_component_age_is_preserved_for_transport_delay_validation():
+    hand = joint_message(['fr3_finger_joint1', 'fr3_finger_joint2'], [.039]*2, stamp=99.7)
+    data = MEASURED_STATE(aggregate(), hand, 100_100_000_000)
+    assert data['capture_age'] == pytest.approx(.4)
+    assert "capture_age=max(age, data.get('capture_age', age))" in RELAY.REMOTE_READER
+    clock = RELAY.StreamClock()
+    clock.check(1000., .01, 10.)
+    with pytest.raises(ValueError, match='buffered'):
+        clock.check(1000.1, data['capture_age'], 10.3)
 
 
 def packet(stamp=200, position=.1):
@@ -82,7 +156,11 @@ def test_command_is_quoted_and_only_subscribes_in_existing_container():
     assert command[-3:] == ['--', 'robot@192.168.106.24', command[-1]]
     remote = shlex.split(command[-1])
     assert remote[:6] == ['docker', 'exec', '-i', 'cooked_deploy', 'bash', '-lc']
-    assert 'source /opt/ros/humble/setup.bash; exec python3 -u -c ' in remote[-1]
+    assert remote[-1].startswith('source /opt/ros/humble/setup.bash; exec ')
+    reader = shlex.split(remote[-1].split('; exec ', 1)[1])
+    assert reader[:5] == ['env', 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp', 'python3', '-u', '-c']
+    assert reader[5:] == [RELAY.REMOTE_READER, '/clare/joint_states']
+    assert not any(part.startswith('ROS_DOMAIN_ID=') for part in reader[:5])
     assert 'ros2 launch' not in command[-1]
     parsed = ast.parse(RELAY.REMOTE_READER)
     calls = [item.func.attr for item in ast.walk(parsed)

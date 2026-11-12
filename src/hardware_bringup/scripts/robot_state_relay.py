@@ -16,34 +16,71 @@ from sensor_msgs.msg import JointState
 
 # Executed in RAM inside the existing container: no files, services or actions.
 REMOTE_READER = r'''
-import json, sys, threading, time
+import json, math, sys, threading, time
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 rclpy.init()
 node = rclpy.create_node('assistware_joint_state_reader')
-pending = None
+pending = gripper = None
 def receive(message):
     global pending
     pending = message
+def receive_gripper(message):
+    global gripper
+    gripper = message
+def measured_state(message, gripper, now):
+    # CookED's aggregate can contain zero defaults: use the Hand's measured state.
+    fingers = ('fr3_finger_joint1', 'fr3_finger_joint2')
+    prefixes = [name[:-len('fr3_joint1')] for name in message.name if name.endswith('fr3_joint1')]
+    keep = [i for i, name in enumerate(message.name) if not any(name.endswith(finger) for finger in fingers)]
+    data = dict(frame_id=message.header.frame_id, name=[message.name[i] for i in keep])
+    for key in ('position', 'velocity', 'effort'):
+        values = getattr(message, key)
+        data[key] = [values[i] for i in keep] if len(values) == len(message.name) else []
+    if gripper is None or len(prefixes) != 1:
+        return data
+    age = (now-gripper.header.stamp.sec*10**9-gripper.header.stamp.nanosec)/1e9
+    if not -.05 <= age <= .5 or len(gripper.position) != len(gripper.name):
+        return data
+    indices = []
+    for finger in fingers:
+        matches = [i for i, name in enumerate(gripper.name) if name in (finger, prefixes[0]+finger)]
+        if len(matches) != 1:
+            return data
+        indices.append(matches[0])
+    if any(not math.isfinite(gripper.position[i]) for i in indices):
+        return data
+    data['capture_age'] = age
+    data['name'].extend(prefixes[0]+finger for finger in fingers)
+    for key in ('position', 'velocity', 'effort'):
+        values = getattr(gripper, key)
+        if len(values) == len(gripper.name) and all(math.isfinite(values[i]) for i in indices) and data[key]:
+            data[key].extend(values[i] for i in indices)
+        else:
+            data[key] = []
+    return data
 def emit():
     global pending
     message, pending = pending, None
     if message is None:
         return
-    age = (node.get_clock().now().nanoseconds-message.header.stamp.sec*10**9-message.header.stamp.nanosec)/1e9
+    now = node.get_clock().now().nanoseconds
+    age = (now-message.header.stamp.sec*10**9-message.header.stamp.nanosec)/1e9
     if not -.05 <= age <= .5:
         return
-    print(json.dumps(dict(stamp=[message.header.stamp.sec, message.header.stamp.nanosec],
-        frame_id=message.header.frame_id, name=list(message.name), position=list(message.position),
-        velocity=list(message.velocity), effort=list(message.effort),
-        sent_monotonic=time.monotonic(), capture_age=age), allow_nan=False), flush=True)
+    data = measured_state(message, gripper, now)
+    data.update(stamp=[message.header.stamp.sec, message.header.stamp.nanosec],
+        sent_monotonic=time.monotonic(), capture_age=max(age, data.get('capture_age', age)))
+    print(json.dumps(data, allow_nan=False), flush=True)
 def disconnected():
     sys.stdin.buffer.read()
     rclpy.try_shutdown()
 node.create_subscription(JointState, sys.argv[1], receive,
     QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
+node.create_subscription(JointState, sys.argv[1].rsplit('/', 1)[0]+'/franka_gripper/joint_states',
+    receive_gripper, QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
 node.create_timer(1/30, emit)
 threading.Thread(target=disconnected, daemon=True).start()
 try:
@@ -64,7 +101,7 @@ def ssh_command(host, container, topic):
     if not re.fullmatch(r'/[A-Za-z_][A-Za-z0-9_/]*', topic):
         raise ValueError('Use an absolute ROS joint-state topic')
     reader = 'source /opt/ros/humble/setup.bash; exec '+shlex.join(
-        ['python3', '-u', '-c', REMOTE_READER, topic])
+        ['env', 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp', 'python3', '-u', '-c', REMOTE_READER, topic])
     remote = shlex.join(['docker', 'exec', '-i', container, 'bash', '-lc', reader])
     return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
             '-o', 'ConnectTimeout=3', '-o', 'ServerAliveInterval=2',
