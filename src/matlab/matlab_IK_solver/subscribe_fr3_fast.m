@@ -70,7 +70,11 @@ if isempty(target_id), error('Target "%s" not found. Available objects: %s',targ
 box_sub = ros2subscriber(params.node,'/fr3/object_box_poses','geometry_msgs/PoseArray',Reliability="besteffort",Depth=1,EnableCallback=false);
 size_sub = ros2subscriber(params.node,'/fr3/object_dimensions','std_msgs/Float64MultiArray',Reliability="besteffort",Depth=1,EnableCallback=false);
 box_msg = receive(box_sub,10); size_msg = receive(size_sub,10);
+if ~strcmp(box_msg.header.frame_id,'world') || numel(box_msg.poses)~=numel(params.object_meshes.markers)
+    error('fr3:localisationUnavailable','Waiting for matching world-frame localisation geometry.');
+end
 b = box_msg.poses(target_id); o = b.orientation;
+require_pose(params.object_meshes.markers(target_id),b,target_object);
 R = quat2rotm([o.w o.x o.y o.z]); centre = [b.position.x b.position.y b.position.z];
 box_size = reshape(size_msg.data,3,[]);
 cube = [-1 -1 -1;1 -1 -1;1 1 -1;-1 1 -1;-1 -1 1;1 -1 1;1 1 1;-1 1 1]/2;
@@ -81,7 +85,9 @@ params.target = centre+sign(R(3,up))*box_size(up,target_id)/2*R(:,up).'; % Upper
 
 
 plate_id = find(strcmp({params.object_meshes.markers.ns},'plate'),1);
+if isempty(plate_id), error('fr3:localisationUnavailable','Waiting for the plate mesh from localisation.'); end
 b = box_msg.poses(plate_id); o = b.orientation;
+require_pose(params.object_meshes.markers(plate_id),b,'plate');
 params.plate_colbox = (cube.*box_size(:,plate_id).')*quat2rotm([o.w o.x o.y o.z]).'+[b.position.x b.position.y b.position.z];
 
 
@@ -103,7 +109,11 @@ if nargin>1, params.fingers = .04*strcmp(hand_state,"open")*[1 1]; end
 if startsWith(target_object,'release_')
     % Aim the held object's bottom at the release cube.
     held = erase(target_object,'release_');
-    m = params.object_meshes.markers(strcmp({params.object_meshes.markers.ns},held));
+    held_id = find(strcmp({params.object_meshes.markers.ns},held),1);
+    if isempty(held_id), error('fr3:localisationUnavailable','Waiting for the held-object mesh from localisation.'); end
+    m = params.object_meshes.markers(held_id);
+    require_pose(m,m.pose,held);
+    if isempty(m.points), error('fr3:localisationUnavailable','Held-object mesh has no points.'); end
     o = m.pose.orientation; p = m.pose.position; v = m.points(1);
     bottom = quat2rotm([o.w o.x o.y o.z])*[v.x;v.y;v.z]+[p.x;p.y;p.z];
     params.approach_error = norm(bottom-params.target(:));
@@ -111,6 +121,7 @@ if startsWith(target_object,'release_')
     params.approach_point = T(1:3,1:3).'*(bottom-T(1:3,4));
     params.safe_margin = .005;
 end
+
 V0 = get_hand_pose(params,zeros(1,9));
 T0 = getTransform(params.robot,zeros(1,9),'fr3_hand_tcp');
 params.down_axis = (V0([2 4 5],:)-V0(1,:)).' \ T0(1:3,3);
@@ -118,4 +129,12 @@ params.down_cos = -cosd(1);
 params.down_penalty = 1+norm(params.target)+2*sum(cellfun(@(b)norm(b.Joint.JointToParentTransform(1:3,4))+norm(b.Joint.ChildToJointTransform(1:3,4)),params.robot.Bodies))+norm(mean(V0(1:8,:),1));
 
 
+end
+
+function require_pose(marker,pose,name)
+p = pose.position; q = pose.orientation;
+values = [p.x p.y p.z q.x q.y q.z q.w];
+if marker.action~=0 || any(~isfinite(values)) || norm(values(4:7))<1e-12
+    error('fr3:localisationUnavailable','%s pose is unavailable. Keep localisation running and wait for valid geometry.',name);
+end
 end

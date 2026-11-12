@@ -115,6 +115,9 @@ def _bringup(context):
     elif segmenter != "isaac":
         segmentation.append(LogInfo(msg="The segmenter option requires f2g:=true; segmentation is disabled."))
     cmd.extend([str(executable), "bringup", "--config", str(config)])
+    pose_topic = LaunchConfiguration("object_pose_topic").perform(context)
+    if pose_topic:
+        cmd.extend(["--object-pose-topic", pose_topic])
     scene = LaunchConfiguration("scene").perform(context)
     if scene:
         cmd.extend(["--scene", str(Path(scene).expanduser().resolve())])
@@ -172,6 +175,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "scene", default_value="",
             description="Optional USD scene override; otherwise use the YAML scene.",
+        ),
+        DeclareLaunchArgument(
+            "object_pose_topic", default_value="",
+            description="Planning mesh/grasp pose source; default from YAML: /isaac_camera/object_poses.",
         ),
         DeclareLaunchArgument(
             "headless", default_value="false", choices=["true", "false"],

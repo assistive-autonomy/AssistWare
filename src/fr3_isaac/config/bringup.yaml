@@ -41,6 +41,7 @@ grasp_forces:
   tea_infuser: 5.0
 scene_objects:
   rate_hz: 20.0
+  pose_topic: /isaac_camera/object_poses
   paths:
   - /World/plate
   - /World/tea_infuser

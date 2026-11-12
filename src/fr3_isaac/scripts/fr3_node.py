@@ -6,6 +6,7 @@ physical grasps, and scene-object publishers. Isaac APIs load after SimulationAp
 """
 import argparse
 import asyncio
+import copy
 import json
 import math
 import os
@@ -181,13 +182,16 @@ def get_obj_grasp_point(name, mesh_to_world, box_center, meters_per_unit=1.):
 
     mesh_to_world is the full USD row-vector affine matrix of meshes_0_,
     including imported/parent scale. box_center is already in world metres.
-    Cup/infuser TCP Z always points down; finger-closing Y is perpendicular
-    to the handle/shaft's world XY projection. Other objects use identity.
+    TCP Z always points down. Cup fingers close across the wall opposite its
+    handle; infuser fingers close perpendicular to its shaft. Other objects
+    use identity.
     """
     if name == 'tea_cup':
-        # Grasp the upper body so the downward palm clears the cup rim.
-        point = [-9.00055, 57., 0.]
         axis = np.array([.924402, 0., .381420])
+        # Upper wall opposite the handle: one finger inside, one outside.
+        # The hollow shell has a native rim height of 84.95 and wall radii
+        # about 34.4--39.8 here. Imported scale is applied below exactly once.
+        point = np.array([-9.00055, 78., 0.]) - 37.1*axis
     elif name == 'tea_infuser':
         point = [0., 86.97, 0.]  # Grip centre of the current native-Y asset.
         axis = np.array([0., 1., 0.])
@@ -203,6 +207,8 @@ def get_obj_grasp_point(name, mesh_to_world, box_center, meters_per_unit=1.):
         # A vertical shaft has no XY heading; use a transverse object axis.
         direction = transform[np.argmin(abs(axis)), :3]
     yaw = math.atan2(direction[1], direction[0])
+    if name == 'tea_cup':
+        yaw += math.pi/2  # Closing Y follows the wall normal, not its tangent.
     # Rz(yaw) Rx(pi): unit xyzw quaternion, with no variable roll or pitch.
     return np.r_[position, math.cos(yaw/2), math.sin(yaw/2), 0., 0.]
 
@@ -211,6 +217,21 @@ def _rotation(q):
     v, w = q[:3], q[3]
     return np.column_stack([e + 2*np.cross(v, w*e + np.cross(v, e))
                             for e in np.eye(3)])
+
+def place_object_geometry(name, mesh_to_object, box_center_object, object_pose):
+    """Place a known local model using a measured world pose (XYZ + XYZW).
+
+    The model's imported scales/offsets are baked into mesh_to_object in metres.
+    Only object_pose supplies world placement; no USD world pose is used here.
+    """
+    values = np.asarray(object_pose, dtype=float)
+    if values.shape != (7,) or not np.isfinite(values).all():
+        raise ValueError('Object pose must contain seven finite values')
+    world = np.eye(4)
+    world[:3, :3] = _rotation(normalize_quaternion(values[3:])).T
+    world[3, :3] = values[:3]
+    center = np.asarray(box_center_object) @ world[:3, :3] + world[3, :3]
+    return center, get_obj_grasp_point(name, np.asarray(mesh_to_object) @ world, center)
 
 def _intersects_box(triangles, half, margin):
     """Vectorized triangle/box separating axes; triangles use the box frame."""
@@ -282,13 +303,14 @@ class GraspClearance:
         self._message = message
 
     def choose(self, name, pose, message):
-        """Prefer the nominal yaw, then -45/+45 degrees if an open finger hits."""
+        """Keep cup fingers radial; allow alternate infuser yaws for clearance."""
         if name not in ('tea_cup', 'tea_infuser'):
             return pose
         self._update(message)
         pose = np.asarray(pose, dtype=float)
         margins = np.where(self.owners == name, self.margin, self.other_margin)
-        for angle in (0., -math.pi/4, math.pi/4):
+        angles = (0.,) if name == 'tea_cup' else (0., -math.pi/4, math.pi/4)
+        for angle in angles:
             result = pose.copy()
             x, y, z, w = pose[3:]
             c, s = math.cos(angle/2), math.sin(angle/2)
@@ -1077,6 +1099,8 @@ class ScenePosePublisher:
         self._last_time = None
         self._error = None
         self._meshes = None
+        self._executor = None
+        self._pose_message = self._pose_received = None
 
     def _start_ros(self):
         # The existing FR3 autostart enables ROS before starting playback.
@@ -1084,6 +1108,8 @@ class ScenePosePublisher:
         import rclpy
         from geometry_msgs.msg import Pose, PoseArray
         from rclpy.context import Context
+        from rclpy.executors import SingleThreadedExecutor
+        from rclpy.qos import qos_profile_sensor_data
         from rclpy.signals import SignalHandlerOptions
         from std_msgs.msg import Float64MultiArray, MultiArrayDimension, String
         from visualization_msgs.msg import MarkerArray
@@ -1093,11 +1119,14 @@ class ScenePosePublisher:
         self._String = String
         self._Float64MultiArray = Float64MultiArray
         self._MultiArrayDimension = MultiArrayDimension
-        self.get_obj_grasp_point = get_obj_grasp_point
         self._context = Context()
         try:
             rclpy.init(context=self._context, signal_handler_options=SignalHandlerOptions.NO)
             self._node = rclpy.create_node("scene_pose_publisher", namespace="/fr3", context=self._context)
+            self._executor = SingleThreadedExecutor(context=self._context)
+            self._executor.add_node(self._node)
+            topic = SETTINGS['scene_objects']['pose_topic']
+            self._node.create_subscription(PoseArray, topic, self._receive_object_poses, qos_profile_sensor_data)
             self._object_names_pub = self._node.create_publisher(String, "object_names", 1)
             self._object_pub = self._node.create_publisher(PoseArray, "object_poses", 1)
             self._object_box_pub = self._node.create_publisher(PoseArray, "object_box_poses", 1)
@@ -1113,6 +1142,36 @@ class ScenePosePublisher:
               "/fr3/object_box_poses, /fr3/object_grasp_poses, "
               "/fr3/object_dimensions and /fr3/object_meshes "
               "(world frame, metres).", flush=True)
+        print(f"OBJECT GEOMETRY: waiting for world object poses on {topic}.", flush=True)
+
+    def _receive_object_poses(self, message):
+        count = len(SETTINGS['scene_objects']['paths'])
+        if message.header.frame_id != 'world' or len(message.poses) != count:
+            self._pose_message = self._pose_received = None
+            self._node.get_logger().warning('Object geometry requires world poses in /fr3/object_names order.')
+            return
+        if self._pose_message is None or message.header.stamp != self._pose_message.header.stamp:
+            self._pose_received = time.monotonic()
+        self._pose_message = message
+
+    def _selected_object_poses(self, header):
+        result = self._PoseArray()
+        result.header = copy.deepcopy(self._pose_message.header if self._pose_message else header)
+        fresh = self._pose_message is not None and time.monotonic()-self._pose_received <= 2.
+        for index in range(len(SETTINGS['scene_objects']['paths'])):
+            values = np.full(7, np.nan)
+            if fresh:
+                source = self._pose_message.poses[index]
+                p, q = source.position, source.orientation
+                candidate = np.array([p.x, p.y, p.z, q.x, q.y, q.z, q.w])
+                length = np.linalg.norm(candidate[3:])
+                if np.isfinite(candidate).all() and math.isfinite(length) and length > 1e-12:
+                    values = np.r_[candidate[:3], normalize_quaternion(candidate[3:])]
+            pose = self._Pose()
+            pose.position.x, pose.position.y, pose.position.z = map(float, values[:3])
+            pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w = map(float, values[3:])
+            result.poses.append(pose)
+        return result
 
     def _read_object(self, path, xforms, bounds, meters_per_unit):
         prim = self.stage.GetPrimAtPath(path)
@@ -1166,8 +1225,6 @@ class ScenePosePublisher:
             poses.header.stamp.sec, poses.header.stamp.nanosec = divmod(nanoseconds, 1_000_000_000)
             boxes = self._PoseArray()
             boxes.header = poses.header
-            grasps = self._PoseArray()
-            grasps.header = poses.header
             dimensions = self._Float64MultiArray()
             dimensions.layout.dim = [
                 self._MultiArrayDimension(label="objects", size=len(objects), stride=3 * len(objects)),
@@ -1178,29 +1235,55 @@ class ScenePosePublisher:
                 poses.poses.append(pose)
                 boxes.poses.append(box_pose)
                 dimensions.data.extend(size)
+            # Ground truth is independent of the selected planning pose. Publish
+            # it first so localisation can relay it without a startup dependency.
+            names = self._String(data=json.dumps([path.name for path in objects]))
+            self._object_names_pub.publish(names)
+            self._object_pub.publish(poses)
+            self._executor.spin_once(timeout_sec=0)
+            selected = self._selected_object_poses(poses.header)
+            grasps = self._PoseArray()
+            grasps.header = boxes.header = selected.header
+            for index, path in enumerate(objects):
+                root = self.stage.GetPrimAtPath(path)
+                inverse = xforms.GetLocalToWorldTransform(root).RemoveScaleShear().GetInverse()
                 source = self.stage.GetPrimAtPath(path.AppendChild('meshes_0_'))
-                # Semantic grasp offsets belong to the imported visual mesh.
                 if path.name in ('tea_cup', 'tea_infuser') and not source:
                     raise ValueError(f"Missing source mesh for grasp target {path}")
-                transform = xforms.GetLocalToWorldTransform(source if source else self.stage.GetPrimAtPath(path))
-                centre = box_pose.position
-                target = self.get_obj_grasp_point(path.name, transform,
-                    [centre.x, centre.y, centre.z], units)
+                # Remove USD world placement, retaining all local model offsets
+                # and scale. The subscribed pose provides the new placement.
+                local = np.array(xforms.GetLocalToWorldTransform(source if source else root) * inverse)
+                local[:, :3] *= units
+                p = boxes.poses[index].position
+                center = np.asarray(inverse.Transform(Gf.Vec3d(p.x/units, p.y/units, p.z/units))) * units
+                p, q = selected.poses[index].position, selected.poses[index].orientation
+                values = np.array([p.x, p.y, p.z, q.x, q.y, q.z, q.w])
+                if np.isfinite(values).all():
+                    center, target = place_object_geometry(path.name, local, center, values)
+                else:
+                    center, target = np.full(3, np.nan), np.full(7, np.nan)
+                box = boxes.poses[index]
+                box.position.x, box.position.y, box.position.z = map(float, center)
+                box.orientation = copy.deepcopy(q)
                 grasp = self._Pose()
                 grasp.position.x, grasp.position.y, grasp.position.z = map(float, target[:3])
                 grasp.orientation.x, grasp.orientation.y, grasp.orientation.z, grasp.orientation.w = map(float, target[3:])
                 grasps.poses.append(grasp)
             # Cached low-poly proxies are small enough to accompany every pose.
-            meshes = self._meshes.message(objects, poses, xforms, units)
+            meshes = self._meshes.message(objects, selected, xforms, units)
+            for marker, grasp in zip(meshes.markers, grasps.poses):
+                marker.action = marker.ADD if math.isfinite(grasp.position.x) else marker.DELETE
+                if marker.action == marker.DELETE:
+                    marker.pose = self._Pose()
+                    marker.pose.orientation.w = 1.
             for path, grasp in zip(objects, grasps.poses):
                 p, q = grasp.position, grasp.orientation
+                if not math.isfinite(p.x):
+                    continue
                 target = self._grasp_clearance.choose(path.name,
                     [p.x, p.y, p.z, q.x, q.y, q.z, q.w], meshes)
                 q.x, q.y, q.z, q.w = map(float, target[3:])
             # All arrays share the relationship order and are validated before publishing.
-            names = self._String(data=json.dumps([path.name for path in objects]))
-            self._object_names_pub.publish(names)
-            self._object_pub.publish(poses)
             self._object_box_pub.publish(boxes)
             self._grasp_pub.publish(grasps)
             self._object_dimensions_pub.publish(dimensions)
@@ -1214,8 +1297,12 @@ class ScenePosePublisher:
 
     def on_stop(self):
         self._last_time = None
+        self._pose_message = self._pose_received = None
 
     def on_destroy(self):
+        if self._executor is not None:
+            self._executor.shutdown()
+            self._executor = None
         if self._meshes is not None:
             self._meshes.close()
             self._meshes = None
@@ -1849,6 +1936,9 @@ def _load_settings(config_path, scene_override=None):
         raise ValueError("FR3 ros2_control requires CPU physics")
     if not settings["scene_objects"]["paths"]:
         raise ValueError("scene_objects.paths must contain at least one USD prim path")
+    topic = settings['scene_objects'].setdefault('pose_topic', '/isaac_camera/object_poses')
+    if not isinstance(topic, str) or not topic.startswith('/'):
+        raise ValueError('scene_objects.pose_topic must be an absolute ROS topic')
     CartesianImpedanceController._make_law(settings["cartesian_impedance"])
     SETTINGS = settings
     CONTROLLER_CONFIG = str(controller_path)
@@ -1861,6 +1951,10 @@ def _run_simulation(args):
     global carb, Gf, PhysicsSchemaTools, Sdf, Tf, Usd, UsdGeom, UsdPhysics, UsdUtils
     global _cartesian
     scene_path = _load_settings(args.config, args.scene)
+    if getattr(args, 'object_pose_topic', None):
+        if not args.object_pose_topic.startswith('/'):
+            raise ValueError('--object-pose-topic must be an absolute ROS topic')
+        SETTINGS['scene_objects']['pose_topic'] = args.object_pose_topic
     from isaacsim import SimulationApp
 
     simulation_app = SimulationApp({
@@ -1973,6 +2067,7 @@ def main():
     bringup = sub.add_parser("bringup", help="Open Isaac Sim and start the complete FR3 scene")
     bringup.add_argument("--config", default=str(_default_config()), help="Bringup YAML path")
     bringup.add_argument("--scene", help="Override the configured USD scene")
+    bringup.add_argument("--object-pose-topic", help="World-frame object PoseArray for planning meshes and grasps")
     bringup.add_argument("--headless", action="store_true", help="Run without a GUI")
     bringup.add_argument("--run-seconds", type=float, help="Exit after this many wall seconds following startup (smoke test)")
     move = sub.add_parser("move", help="Move the seven arm joints; optionally command the gripper")
