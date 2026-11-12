@@ -37,16 +37,23 @@ try
     goal.orientation.w = q(1); goal.orientation.x = q(2);
     goal.orientation.y = q(3); goal.orientation.z = q(4);
     command = ros2message(pub); command.header = targets.header;
-    timer = tic;
     % Align above the object first; respect the controller's 15 cm / 60 deg limits.
-    for position = [[p.x;p.y;p.z],target.']
+    waypoints = [[p.x;p.y;p.z],target.'];
+    timeout = 20;
+    if strcmp(target_object,'tea_cup')
+        timeout = 60; % A large yaw change can take several simulation seconds.
+        above = target; above(3) = max(p.z,target(3)+.04);
+        waypoints = [[p.x;p.y;p.z],above.',target.'];
+    end
+    for position = waypoints
+        timer = tic;
         while true
             p = current.pose.position; o = current.pose.orientation;
             p = [p.x p.y p.z]; u = [o.w o.x o.y o.z]; u = u/norm(u);
             if dot(u,q)<0, u = -u; end
             angle = 2*acos(min(1,dot(u,q))); delta = position.'-p;
             if norm(delta)<=.002 && angle<=deg2rad(2), break; end
-            if toc(timer)>20, error('Cartesian grasp pose was not reached within 20 seconds.'); end
+            if toc(timer)>timeout, error('Cartesian grasp pose was not reached within %g seconds.',timeout); end
             p = p+min(1,.14/norm(delta))*delta; v = q;
             if angle>deg2rad(55)
                 a = angle/2; s = deg2rad(55)/angle;

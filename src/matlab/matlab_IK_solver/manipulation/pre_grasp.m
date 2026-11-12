@@ -7,7 +7,11 @@ else
     goal = sourcing(params);
 end
 params.q = wait_q(joints,source,goal,'Initial home');
-if isfield(params,'approach_point'), params = subscribe_fr3_fast(params.target_object); end
+if nargin>1
+    params = subscribe_fr3_fast(params.target_object, hand_state);
+else
+    params = subscribe_fr3_fast(params.target_object);
+end
 addpath(fullfile(fileparts(mfilename('fullpath')),'..','optimal_MEX_version'));
 for attempt = 1:3
     [best_q, best_f] = approach_target_mex(params);

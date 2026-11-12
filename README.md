@@ -52,7 +52,7 @@ Then launch simulation with F2G. Optional: `segmenter:=yolo` or `segmenter:=sam`
 ros2 launch fr3_isaac fr3.launch.py f2g:=true segmenter:=sam
 ```
 
-Localisation in another ROS terminal:
+Localisation in another ROS terminal (required for simulation mesh/grasp placement):
 ```bash
 ros2 launch localisation localisation.launch.py type:=sim echo:=true
 ```
