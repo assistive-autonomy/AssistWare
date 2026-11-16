@@ -45,8 +45,6 @@ flowchart TB
     class UNL,VERT,IP uncertain;
 ```
 
-**How closely this matches the sketch:** The sensor-processing-views sequence, the `Rel. (AW)` / `Dev. (CookED)` division, `Pick & place`, two overlapping skills circles, the domestic-assistance statement, field experiments, and the product/IP notes are all visible. The diagram uses dashed arrows where the original shows circles, proximity, or unclear connections instead of a clean flow arrow. The two circles labelled **Robot skills** and **Inter. skills / Assistance** overlap in the source; a line between them above is only a representational substitute for that overlap.
-
 ## 2. Approach expressed by the sketch
 
 ### A. Distinguish a release-oriented stream from a development-oriented stream
@@ -61,9 +59,9 @@ The approach separates **research and experimentation (CookED)** from the **engi
 
 ### B. Shared foundation and suggested responsibilities
 
-Ram draws **Sensors → Processing → Views** above the CookED/AssistWare division, suggesting a shared foundation.
+The **Sensors → Processing → Views** sequence appears above the CookED/AssistWare division, suggesting a shared foundation.
 
-| Responsibility | Suggested owner |
+| Responsibility | Owner |
 |---|---|
 | Research approaches and algorithms | CookED |
 | Evaluating sensors and hardware options | CookED |
@@ -71,7 +69,7 @@ Ram draws **Sensors → Processing → Views** above the CookED/AssistWare divis
 | Integration, reliability, and deployment | AssistWare |
 | Overall system architecture and major hardware decisions | Joint decision / System architect |
 
-### C. Questions to clarify with Ram
+### C. Questions to confirm
 
 1. **Where do stakeholder user stories enter the new workflow?** Are they managed in a shared Kitchen Assistive Autonomy backlog and distributed between CookED and AssistWare, or does each project maintain its own backlog?
 2. **Who owns planning and task breakdown?** Which project turns user stories into epics, issues, and tasks and assigns the required capabilities?
@@ -83,13 +81,5 @@ Ram draws **Sensors → Processing → Views** above the CookED/AssistWare divis
 |---|---|---|
 | 1 | Stakeholder → AssistWare → CookED | AssistWare receives user stories and asks CookED to develop missing capabilities. |
 | 2 | Stakeholder → CookED → AssistWare | CookED develops and demonstrates solutions; AssistWare turns successful results into usable software. |
-| 3 | Stakeholder → Shared backlog → Both | User stories belong to the overall Kitchen Assistive Autonomy project. Work is divided between CookED and AssistWare. |
-| 4 | Two independent pipelines | CookED has research objectives; AssistWare has product user stories. They exchange capabilities when needed. |
-| 5 | Capabilities first → Applications later | CookED develops robot skills; AssistWare packages them. Stakeholder applications are built from available skills. |
-
-### E. Example of a more standard R&D workflow (proposed)
-
-1. **Stakeholder:** Requests a user story, e.g. “Prepare tea for me.”
-2. **AssistWare:** Creates epics and issues and identifies the required capabilities.
-3. **CookED:** Researches and develops missing or experimental capabilities.
-4. **AssistWare:** Integrates validated capabilities into the system and delivers the application.
+| 3 | Stakeholder → Shared backlog → Both | User stories belong to the overall Kitchen Assistive Autonomy project. Work is divided between CookED and AssistWare. They exchange capabilities when needed. |
+| 4 | Capabilities first → Applications later | CookED develops robot skills; AssistWare packages them. Stakeholder applications are built from available skills. |
