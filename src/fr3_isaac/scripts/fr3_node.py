@@ -67,16 +67,22 @@ class PoseReference:
     """Filter pose commands and bound equilibrium motion in simulation seconds."""
 
     def __init__(self, position, quaternion, filter_rate=20.0,
-                 max_linear_speed=0.1, max_angular_speed=0.5):
+                 max_linear_speed=0.1, max_angular_speed=0.5, max_linear_acceleration=0.0):
         self.position = np.asarray(position, dtype=float).copy()
         self.quaternion = normalize_quaternion(quaternion)
         self.filter_rate = float(filter_rate)
         self.max_linear_speed = float(max_linear_speed)
         self.max_angular_speed = float(max_angular_speed)
+        self.max_linear_acceleration = float(max_linear_acceleration)
+        self.linear_velocity = np.zeros(3)
+        self._target_velocity = np.zeros(3)
+        self._previous_target = self.position.copy()
         if (self.position.shape != (3,) or not np.all(np.isfinite(self.position))
                 or not all(math.isfinite(v) and v > 0 for v in
                            (self.filter_rate, self.max_linear_speed, self.max_angular_speed))):
             raise ValueError("Pose and filter settings must be finite; rates must be positive")
+        if not math.isfinite(self.max_linear_acceleration) or self.max_linear_acceleration < 0:
+            raise ValueError("max_linear_acceleration must be finite and nonnegative")
 
     def update(self, target_position, target_quaternion, dt):
         dt = float(dt)
@@ -92,10 +98,34 @@ class PoseReference:
         delta = target - self.position
         distance = np.linalg.norm(delta)
         linear_step = self.max_linear_speed * dt
-        if distance <= min(1e-10, linear_step):
-            self.position = target.copy()
-        elif distance:
-            self.position += delta * min(alpha, linear_step / distance)
+        if self.max_linear_acceleration:
+            # Filter before clipping: viewport poses arrive in discrete frames,
+            # so clipping their raw derivative would underestimate slow motion.
+            self._target_velocity += -math.expm1(-dt/.04) * (
+                (target-self._previous_target)/dt-self._target_velocity)
+            speed = np.linalg.norm(self._target_velocity)
+            self._target_velocity *= min(1., self.max_linear_speed/max(speed, 1e-12))
+            # Brake relative to the moving target; a stationary-target stopping
+            # distance alone creates unnecessary lag during a continuous drag.
+            correction = min(self.filter_rate*distance,
+                             math.sqrt(2*.8*self.max_linear_acceleration*distance))
+            desired_velocity = self._target_velocity+delta*(correction/max(distance, 1e-12))
+            speed = np.linalg.norm(desired_velocity)
+            desired_velocity *= min(1., self.max_linear_speed/max(speed, 1e-12))
+            change = desired_velocity-self.linear_velocity
+            change *= min(1., self.max_linear_acceleration*dt/max(np.linalg.norm(change), 1e-12))
+            self.position += (self.linear_velocity+.5*change)*dt
+            self.linear_velocity += change
+        else:
+            previous_position = self.position.copy()
+            if distance <= min(1e-10, linear_step):
+                self.position = target.copy()
+            elif distance:
+                self.position += delta * min(alpha, linear_step / distance)
+            # Keep a live state if acceleration limiting is enabled later.
+            self.linear_velocity = (self.position-previous_position)/dt
+            self._target_velocity.fill(0.)
+        self._previous_target = target.copy()
 
         rotation = _relative(target_q, self.quaternion)
         vector_norm = np.linalg.norm(rotation[:3])
@@ -135,15 +165,21 @@ class CartesianImpedance:
         self._ridge = np.eye(6) * self.regularization
 
     def torque(self, q, dq, position, quaternion, jacobian,
-               target_position, target_quaternion, q_null, bias=None, mass=None, dt=None):
+               target_position, target_quaternion, q_null, bias=None, mass=None, dt=None,
+               target_velocity=None):
         """Return joint efforts with physical modal damping when mass is given.
 
         Without mass, use Franka's example damping. With mass, account for the
         actual joint inertia and spring modes; ratio 1 gives critical damping.
         Optional dt integrates damping implicitly for light simulated wrists.
+        Optional world-frame target twist damps relative to a moving reference.
         """
         q, dq = np.asarray(q), np.asarray(dq)
         jacobian = np.asarray(jacobian)
+        if target_velocity is not None:
+            target_velocity = np.asarray(target_velocity, dtype=float)
+            if target_velocity.shape != (6,) or not np.isfinite(target_velocity).all():
+                raise ValueError("Target velocity must contain six finite values")
         error = np.r_[np.asarray(target_position) - position,
                       orientation_error(target_quaternion, quaternion)]
         torque = jacobian.T @ (self.stiffness * error)
@@ -152,7 +188,10 @@ class CartesianImpedance:
                 jacobian @ jacobian.T + self._ridge, jacobian)
             torque += self.nullspace_stiffness * (projector @ (np.asarray(q_null) - q))
         if mass is None:
-            torque -= jacobian.T @ (self.damping * (jacobian @ dq))
+            velocity = jacobian @ dq
+            if target_velocity is not None:
+                velocity -= target_velocity
+            torque -= jacobian.T @ (self.damping * velocity)
             if self.nullspace_stiffness:
                 torque -= self.nullspace_damping * (projector @ dq)
         else:
@@ -169,7 +208,13 @@ class CartesianImpedance:
             vectors = root @ vectors
             damping = (vectors * (2 * self.damping_ratio
                        * np.sqrt(np.maximum(values, 0.)))) @ vectors.T
-            torque -= damping @ dq
+            velocity = dq
+            if target_velocity is not None:
+                # Match the moving equilibrium without adding nullspace motion.
+                desired_dq = jacobian.T @ np.linalg.solve(
+                    jacobian @ jacobian.T + self._ridge, target_velocity)
+                velocity = dq-desired_dq
+            torque -= damping @ velocity
             if dt is not None:
                 # tau = spring - D*dq_next, dq_next = dq + dt*inv(M)*tau.
                 torque = mass @ np.linalg.solve(mass + dt * damping, torque)
@@ -813,7 +858,8 @@ class CartesianImpedanceController:
         try:
             rclpy.init(context=self.context, signal_handler_options=SignalHandlerOptions.NO)
             self.node = rclpy.create_node("cartesian_impedance", namespace="/fr3", context=self.context)
-            defaults = SETTINGS["cartesian_impedance"]
+            defaults = {"velocity_feedforward": 0.0, "max_linear_acceleration": 0.0,
+                        **SETTINGS["cartesian_impedance"]}
             self.settings = {name: self.node.declare_parameter(name, value).value
                              for name, value in defaults.items()}
             self.law = self._make_law(self.settings)
@@ -851,6 +897,12 @@ class CartesianImpedanceController:
                 raise ValueError(name + " must be finite and positive")
         if not math.isfinite(settings["damping_ratio"]) or settings["damping_ratio"] <= 0:
             raise ValueError("damping_ratio must be finite and positive")
+        feedforward = settings.get("velocity_feedforward", 0.)
+        if not math.isfinite(feedforward) or not 0 <= feedforward <= 1:
+            raise ValueError("velocity_feedforward must be between zero and one")
+        acceleration = settings.get("max_linear_acceleration", 0.)
+        if not math.isfinite(acceleration) or acceleration < 0:
+            raise ValueError("max_linear_acceleration must be finite and nonnegative")
         return CartesianImpedance(settings["stiffness"], settings["damping_ratio"],
                                   settings["nullspace_stiffness"])
 
@@ -865,7 +917,7 @@ class CartesianImpedanceController:
             return SetParametersResult(successful=False, reason=str(error))
         self.settings, self.law = settings, law
         if self.reference is not None:
-            for name in ("filter_rate", "max_linear_speed", "max_angular_speed"):
+            for name in ("filter_rate", "max_linear_speed", "max_angular_speed", "max_linear_acceleration"):
                 setattr(self.reference, name, settings[name])
         return SetParametersResult(successful=True)
 
@@ -954,7 +1006,8 @@ class CartesianImpedanceController:
         pose = self.view.get_link_transforms()[0, self.tcp].astype(float)
         self.q_null = self.view.get_dof_positions()[0, self.arm].astype(float)
         self.reference = PoseReference(pose[:3], pose[3:],
-            **{n: self.settings[n] for n in ("filter_rate", "max_linear_speed", "max_angular_speed")})
+            **{n: self.settings[n] for n in (
+                "filter_rate", "max_linear_speed", "max_angular_speed", "max_linear_acceleration")})
         self.target = (pose[:3].copy(), normalize_quaternion(pose[3:]))
         # Start at gravity hold rather than ramping from zero against gravity.
         self.previous_torque = np.clip(self._bias(), -self.effort_limits, self.effort_limits)
@@ -1047,12 +1100,18 @@ class CartesianImpedanceController:
             dq = self.view.get_dof_velocities()[0, self.arm].astype(float)
             jacobian = self.view.get_jacobians()[0, self.tcp - 1][:, self.arm].astype(float)
             mass = self.view.get_generalized_mass_matrices()[0][np.ix_(self.arm, self.arm)].astype(float)
+            previous_position = self.reference.position.copy()
             position, quaternion = self.reference.update(*self.target, dt)
+            target_velocity = None
+            if self.settings["velocity_feedforward"] and dt > 0:
+                # Use the filtered, speed-bounded reference, never a raw jump.
+                target_velocity = np.r_[(position-previous_position)/dt, np.zeros(3)]
+                target_velocity *= self.settings["velocity_feedforward"]
             bias = self._bias()
             if self.gripper.payload_mass:
                 bias += self.gripper.payload_torque(pose, jacobian)
             torque = self.law.torque(q, dq, pose[:3], pose[3:], jacobian,
-                position, quaternion, self.q_null, bias, mass, dt)
+                position, quaternion, self.q_null, bias, mass, dt, target_velocity)
             if not np.all(np.isfinite(torque)):
                 raise ValueError("Non-finite Cartesian torque")
             # Franka-style 1000 Nm/s slew limit, scaled by actual physics dt.

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>target_following</name>
+  <version>0.1.0</version>
+  <description>Follow a draggable target in the existing FR3 Isaac scene.</description>
+  <maintainer email="farhad@example.com">Farhad</maintainer>
+  <license>LicenseRef-Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>fr3_isaac</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>controller_manager_msgs</test_depend>
+  <test_depend>sensor_msgs</test_depend>
+  <test_depend>tf2_msgs</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

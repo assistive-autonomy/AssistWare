@@ -37,6 +37,12 @@ Simulation only; wait for `FR3 READY` and `SCENE OBJECTS READY`:
 ros2 launch fr3_isaac fr3.launch.py
 ```
 
+Target following (starts Isaac with Cartesian impedance and both cameras):
+```bash
+ros2 launch target_following target_following.launch.py
+```
+Use this instead of the normal simulation launch. Wait for `TARGET FOLLOWING READY`, select **World → target**, press **W**, and drag its arrows. No F2G server or localisation node is needed. [Details](src/target_following/README.md).
+
 F2G server in a separate terminal; wait for `READY`:
 ```bash
 bash ~/AssistWare/src/F2G/start_server.sh
