@@ -1,5 +1,12 @@
 # AssistWare
 
+On twinforge, set up a second Linux account from the shared checkout and model runtimes:
+```bash
+bash /srv/assistware/setup.sh
+source ~/.config/AssistWare/env.sh
+```
+Source `env.sh` in each new terminal. [Account setup and robot SSH access](docs/shared-account.md).
+
 Build once:
 ```bash
 sudo apt install git-lfs

@@ -1,6 +1,7 @@
 """Measured joint arrays drive only paused USD link poses, never robot commands."""
 import importlib.util
 import math
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -247,7 +248,8 @@ def test_measured_fingers_open_oppositely_in_metres_without_moving_arm_or_base(u
 
 def test_official_fr3_asset_fk_matches_independent_urdf_and_fixed_hand_follows(usd):
     asset = Path('/tmp/assistware-fr3-asset-audit/fr3.usd')
-    urdf = Path('/home/farhad/isaacsim/extsDeprecated/isaacsim.robot_motion.motion_generation/motion_policy_configs/FR3/fr3.urdf')
+    isaac = Path(os.environ.get('ISAAC_SIM_PATH', Path.home() / 'isaacsim')).expanduser()
+    urdf = isaac / 'extsDeprecated/isaacsim.robot_motion.motion_generation/motion_policy_configs/FR3/fr3.urdf'
     if not asset.is_file() or not urdf.is_file():
         pytest.skip('Optional official asset audit needs the local FR3 asset and bundled URDF')
     from scipy.spatial.transform import Rotation
