@@ -1,0 +1,37 @@
+separating research and experimentation (CookED) from the engineering and delivery of a usable robotics system (AssistWare).
+
+
+Ram draws Sensors → Processing → Views above the CookED/AssistWare division, suggesting a shared foundation.
+Responsibility	                                                 Suggested owner
+Research approaches and algorithms	                          CookED
+Evaluating sensors and hardware options	                          CookED
+Physical sensor setup, calibration, ROS 2 infrastructure	 AssistWare
+Integration, reliability, deployment	                         AssistWare
+Overall system architecture and major hardware decisions	Joint decision / System architect
+
+Question : 
+here are the questions, pls just paraphrase them into 1 or more questions
+
+What remains unclear: Does every user story start in AssistWare, with CookED supporting missing capabilities, or does CookED independently define research objectives?
+
+The sketch doesn't explicitly define that workflow. In the new architecture, where do stakeholder user stories enter, and which project owns their planning and decomposition into tasks—CookED or AssistWare?”
+
+Are stakeholder user stories managed at the overall Kitchen Assistive Autonomy level and distributed between CookED and AssistWare, or should each project maintain its own independent backlog?
+
+#	Possible workflow	               Interpretation
+1	Stakeholder → AssistWare → CookED	AssistWare receives user stories and asks CookED to develop missing capabilities.
+2	Stakeholder → CookED → AssistWare	CookED develops and demonstrates solutions; AssistWare turns successful results into usable software.
+3	Stakeholder → Shared backlog → Both	User stories belong to the overall Kitchen Assistive Autonomy project. Work is divided between CookED and AssistWare.
+4	Two independent pipelines	CookED has research objectives; AssistWare has product user stories. They exchange capabilities when needed.
+5	Capabilities first → Applications later	CookED develops robot skills; AssistWare packages them. Stakeholder applications are built from available skills.
+
+
+
+More standard R&D  workflow:
+1. Stakeholder: Requests a user story, e.g. “Prepare tea for me.”
+2. AssistWare: Creates the epic/issues and identifies required capabilities.
+3. CookED: Researches and develops missing or experimental capabilities.
+4. AssistWare: Integrates validated capabilities into the system and delivers the application.
+
+
+
