@@ -20,8 +20,8 @@ def box_points(size):
     return (SIGNS*size/2)[EDGES].reshape(-1, 3)
 
 
-def decode_prediction(data, now_s, timeout_s=2.):
-    if len(data) > 65536:
+def decode_prediction(data, now_s, timeout_s=2., objects=OBJECTS):
+    if len(data) > max(65536, 4096*len(objects)):
         raise ValueError('Unexpectedly large F2G prediction')
     result = json.loads(data)
     stamp = result['stamp']
@@ -32,11 +32,11 @@ def decode_prediction(data, now_s, timeout_s=2.):
     capture_s = stamp['sec']+stamp['nanosec']/1e9
     if not -.05 <= now_s-capture_s <= timeout_s:
         raise ValueError('F2G capture is stale or in the future')
-    objects = result['objects']
-    if not isinstance(objects, dict) or set(objects)-set(OBJECTS):
+    predictions = result['objects']
+    if not isinstance(predictions, dict) or set(predictions)-set(objects):
         raise ValueError('Unexpected F2G objects')
     accepted = {}
-    for name, prediction in objects.items():
+    for name, prediction in predictions.items():
         matrix = np.asarray(prediction['T_world_obj'], dtype=float)
         if (matrix.shape != (4, 4) or not np.isfinite(matrix).all()
                 or not np.allclose(matrix[3], [0, 0, 0, 1], atol=1e-5, rtol=0)
@@ -48,11 +48,14 @@ def decode_prediction(data, now_s, timeout_s=2.):
 
 
 class F2GVisuals:
-    def __init__(self, stage, node=None, timeout_s=2.):
+    def __init__(self, stage, node=None, timeout_s=2., objects=OBJECTS, colors=None):
         from pxr import Usd, UsdGeom
         from std_msgs.msg import String
 
         self.stage, self.timeout_s = stage, timeout_s
+        self.names = tuple(objects)
+        from stable_pose_override import StablePoseOverrides, display_colors
+        colors = display_colors(self.names, colors)
         self.context = self.executor = None
         if node is None:
             import rclpy
@@ -66,14 +69,13 @@ class F2GVisuals:
             self.executor = SingleThreadedExecutor(context=self.context)
             self.executor.add_node(node)
         self.node = node
-        from stable_pose_override import StablePoseOverrides
-        self.overrides = StablePoseOverrides(node)
+        self.overrides = StablePoseOverrides(node, objects=self.names)
         self.pending, self.stamp, self.received = None, None, 0.
         self.objects = {}
         self.curves, self.transforms = {}, {}
         with Usd.EditContext(stage, stage.GetSessionLayer()):
             UsdGeom.Xform.Define(stage, '/World/F2G')
-            for name, color in zip(OBJECTS, [(1., .45, .05), (0., .85, 1.)]):
+            for name, color in zip(self.names, colors):
                 curve = UsdGeom.BasisCurves.Define(stage, '/World/F2G/'+name)
                 curve.CreateTypeAttr(UsdGeom.Tokens.linear)
                 curve.CreateWrapAttr(UsdGeom.Tokens.nonperiodic)
@@ -81,7 +83,7 @@ class F2GVisuals:
                 curve.CreatePointsAttr([(0., 0., 0.)]*24)
                 curve.CreateWidthsAttr([.002])
                 curve.SetWidthsInterpolation(UsdGeom.Tokens.constant)
-                curve.CreateDisplayColorAttr([color])
+                curve.CreateDisplayColorAttr([tuple(float(value)/255 for value in color[::-1])])
                 curve.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
                 self.curves[name] = curve
                 self.transforms[name] = UsdGeom.Xformable(curve).MakeMatrixXform()
@@ -90,7 +92,7 @@ class F2GVisuals:
     def receive(self, message):
         try:
             stamp, objects = decode_prediction(message.data, self.node.get_clock().now().nanoseconds/1e9,
-                                               self.timeout_s)
+                                               self.timeout_s, self.names)
             if self.stamp is None or stamp >= self.stamp:
                 self.pending = stamp, objects
         except (ValueError, KeyError, TypeError, OverflowError):

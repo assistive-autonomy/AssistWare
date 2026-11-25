@@ -1,5 +1,6 @@
 """Optional localisation poses for displays; raw estimation is never modified."""
 from collections import deque
+import colorsys
 import time
 
 import numpy as np
@@ -8,21 +9,37 @@ import numpy as np
 OBJECTS = ('tea_cup', 'tea_infuser')
 
 
+def display_colors(objects, colors=None):
+    """Isaac receives BGR colours from the shared launch configuration."""
+    if colors is None:
+        known = {'tea_cup': (40, 180, 255), 'tea_infuser': (255, 220, 40)}
+        colors = [known.get(name, tuple(round(value*255) for value in
+                  colorsys.hsv_to_rgb(index*.61803398875 % 1., .75, 1.))[::-1])
+                  for index, name in enumerate(objects)]
+    values = np.asarray(colors, dtype=float)
+    if values.shape != (len(objects), 3) or not np.isfinite(values).all() or np.any((values < 0) | (values > 255)):
+        raise ValueError('Provide one BGR colour with values in [0, 255] per object')
+    return values
+
+
 class StablePoseOverrides:
-    def __init__(self, node, timeout_s=.6, max_age_s=2.5):
+    def __init__(self, node, timeout_s=.6, max_age_s=2.5, objects=OBJECTS):
         from geometry_msgs.msg import PoseStamped
 
         self.timeout_s, self.max_age_s = timeout_s, max_age_s
+        self.objects = tuple(objects)
         self.poses, self.stamps, self.fixed_sizes = {}, {}, {}
-        self.sizes = {name: deque(maxlen=9) for name in OBJECTS}
+        self.sizes = {name: deque(maxlen=9) for name in self.objects}
         self.size_stamps = {}
         self.raw_boxes = {}
         self.node = node
         self.subscriptions = [node.create_subscription(
             PoseStamped, '/'+name+'_pose', lambda msg, key=name: self.receive(msg, key), 1)
-            for name in OBJECTS]
+            for name in self.objects]
 
     def receive(self, message, name):
+        if name not in self.sizes:
+            return
         stamp = message.header.stamp
         capture_s = stamp.sec+stamp.nanosec/1e9
         if (stamp.sec < 0 or not 0 <= stamp.nanosec < 10**9

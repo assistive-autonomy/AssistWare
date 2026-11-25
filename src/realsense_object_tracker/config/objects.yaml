@@ -1,0 +1,2 @@
+# Selection order for every real-camera tracker. Add/remove names, then restart.
+objects: [tea_cup, bread, apple]

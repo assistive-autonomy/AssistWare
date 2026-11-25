@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "world_frame": "world",
+  "camera_frame": "camera_link",
+  "baseline_world_link": [
+    [
+      0.008892053839889434,
+      0.9999123556867109,
+      0.009808788078111997,
+      0.713369042572887
+    ],
+    [
+      -0.7233473430884635,
+      0.013204776781031838,
+      -0.6903580629767604,
+      0.32167340438161934
+    ],
+    [
+      -0.6904270798754705,
+      -0.0009564597304298047,
+      0.7234013633933893,
+      0.45738099870528665
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "board": {
+    "markers_x": 6,
+    "markers_y": 6,
+    "marker_length": 0.0880337528473835,
+    "marker_separation": 0.026359496583139793,
+    "dictionary": "DICT_APRILTAG_36h11",
+    "marker_border_bits": 2,
+    "marker_ids": [
+      5,
+      4,
+      3,
+      2,
+      1,
+      0,
+      11,
+      10,
+      9,
+      8,
+      7,
+      6,
+      17,
+      16,
+      15,
+      14,
+      13,
+      12,
+      23,
+      22,
+      21,
+      20,
+      19,
+      18,
+      29,
+      28,
+      27,
+      26,
+      25,
+      24,
+      35,
+      34,
+      33,
+      32,
+      31,
+      30
+    ],
+    "min_markers": 6,
+    "max_rms_px": 0.8
+  },
+  "notes": "Registered to surveyed island coordinates on 2026-11-23. Return the two near black-grid corners to A/B in reference_survey, at the same printed-surface height. Keep the board flat. Marker/gap dimensions are derived from the confirmed 660 mm span, not the earlier individual ruler readings.",
+  "world_board": [
+    [
+      0.0,
+      1.0,
+      0.0,
+      0.306
+    ],
+    [
+      1.0,
+      0.0,
+      0.0,
+      -0.569000017
+    ],
+    [
+      0.0,
+      0.0,
+      -1.0,
+      0.00322715454696
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "enrollment": {
+    "samples": 30,
+    "rms_px": 0.5880533775949471,
+    "translation_spread_m": 0.00021982924574203295,
+    "rotation_spread_deg": 0.022796653301716333
+  },
+  "reference_image": {
+    "width": 1280,
+    "height": 720,
+    "camera_matrix": [
+      643.7955322265625,
+      0.0,
+      642.240478515625,
+      0.0,
+      642.7337036132812,
+      363.88092041015625,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "distortion": [
+      -0.05610443651676178,
+      0.06608385592699051,
+      -0.0005118124536238611,
+      0.0005568480119109154,
+      -0.021203793585300446
+    ],
+    "optical_frame": "camera_color_optical_frame"
+  },
+  "saved_world_link": [
+    [
+      0.00916012631052652,
+      0.9999114558254028,
+      0.009652595252069575,
+      0.7131800454647123
+    ],
+    [
+      -0.723348830305509,
+      0.013290859454493745,
+      -0.690354852775451,
+      0.3219943335387024
+    ],
+    [
+      -0.6904220171616994,
+      -0.0006584558344892374,
+      0.7234065279317622,
+      0.4577716411401429
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "reference_survey": {
+    "registered_at_utc": "2026-11-23T18:28:13+00:00",
+    "method": "Surveyed island coordinates anchor the 660 mm black-grid span; marker/gap ratio fitted from 15 colour frames and checked on 30 separate frames. Flat, uniform square grid assumed.",
+    "island_axes": "Origin at lower-right corner; X along the 1725 mm side, Y right-to-left across the 1047 mm side.",
+    "A": {
+      "location": "Near-right large marker corner in the camera view; marker 0 canonical top-right, grid corner 21",
+      "island_xy_mm": [
+        506,
+        956
+      ]
+    },
+    "B": {
+      "location": "Near-left large marker corner in the camera view; marker 30 canonical bottom-right, grid corner 142",
+      "island_xy_mm": [
+        1166,
+        956
+      ]
+    },
+    "printed_surface_height_above_table_mm": 5,
+    "black_grid_span_mm": 660,
+    "reported_marker_side_mm": 87,
+    "reported_gap_mm": 26,
+    "geometry_source": "Derived metric dimensions from surveyed 660 mm span and image-fitted ratio; replaces inconsistent individual 87/26 mm measurements.",
+    "fitted_marker_to_pitch_ratio": 0.7695712228268398,
+    "world_island_origin_m": [
+      -0.2,
+      -0.865000017,
+      -0.00177284545304
+    ],
+    "validation": {
+      "geometry_fit_frames": 15,
+      "pose_validation_frames": 30,
+      "max_rms_px": 0.6006742506531854,
+      "depth_height_check": {
+        "board": {
+          "points": 22362,
+          "median_height_residual_mm": -0.052466669857183755,
+          "p10_p90_mm": [
+            -2.309977637388135,
+            2.1285352480190687
+          ]
+        },
+        "table": {
+          "points": 11025,
+          "median_height_residual_mm": 4.128171704351851,
+          "p10_p90_mm": [
+            -3.0048051720876274,
+            9.9632978465329
+          ]
+        }
+      }
+    }
+  }
+}

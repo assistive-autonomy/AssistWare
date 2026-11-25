@@ -200,3 +200,45 @@ def test_real_usd_missing_raw_object_coasts_only_while_stable_pose_and_geometry_
     boxes.update()
     assert curve.ComputeVisibility() == UsdGeom.Tokens.invisible
     boxes.close()
+
+
+@pytest.mark.parametrize('count', [1, 3, 10])
+def test_world_predictions_accept_exactly_the_configured_names(count):
+    names = tuple(f'object_{index}' for index in range(count))
+    result = payload()
+    template = result['objects']['tea_cup']
+    result['objects'] = {name: template for name in names}
+    stamp, decoded = VISUALS.decode_prediction(json.dumps(result), 100.2, objects=names)
+    assert stamp == 100.1 and list(decoded) == list(names)
+    result['objects']['tea_cup'] = template
+    with pytest.raises(ValueError, match='Unexpected F2G objects'):
+        VISUALS.decode_prediction(json.dumps(result), 100.2, objects=names)
+
+
+def test_real_usd_ten_configured_boxes_and_expiry():
+    pytest.importorskip('pxr')
+    from pxr import Usd, UsdGeom
+
+    class Node:
+        now = 100.2
+        def get_clock(self):
+            return SimpleNamespace(now=lambda: SimpleNamespace(nanoseconds=round(self.now*1e9)))
+        def create_subscription(self, *_): return object()
+        def destroy_subscription(self, _): pass
+
+    names = tuple(f'object_{index}' for index in range(10))
+    stage, node = Usd.Stage.CreateInMemory(), Node()
+    original = stage.GetRootLayer().ExportToString()
+    boxes = VISUALS.F2GVisuals(stage, node, objects=names, colors=[(30, 120, 230)]*10)
+    message = payload()
+    template = message['objects']['tea_cup']
+    message['objects'] = {name: template for name in names}
+    boxes.receive(SimpleNamespace(data=json.dumps(message)))
+    boxes.update()
+    assert set(boxes.curves) == set(names)
+    assert all(curve.ComputeVisibility() != UsdGeom.Tokens.invisible for curve in boxes.curves.values())
+    node.now = 102.2
+    boxes.update()
+    assert all(curve.ComputeVisibility() == UsdGeom.Tokens.invisible for curve in boxes.curves.values())
+    assert stage.GetRootLayer().ExportToString() == original
+    boxes.close()

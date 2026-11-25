@@ -1,4 +1,4 @@
-function q = wait_q(params,goal,stage)
+function [q,status] = wait_q(params,goal,stage)
 % Require matching completion plus fresh measured arm and requested hand arrival.
 if nargin<2, goal=[]; end
 if nargin<3, stage='Joint move'; end

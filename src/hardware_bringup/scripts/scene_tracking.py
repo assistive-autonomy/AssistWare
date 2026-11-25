@@ -16,9 +16,11 @@ from sensor_msgs_py import point_cloud2
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from position_fit import PositionFit
+from stable_pose_override import display_colors
 
 
 ANCHORS = {"tea_cup": (-9.00055, 42.475, 0.), "tea_infuser": (0., 12.625, 0.)}
+OBJECTS = tuple(ANCHORS)
 
 
 def body_surface(stage, name):
@@ -49,8 +51,9 @@ def body_surface(stage, name):
 
 
 class SceneTracking:
-    def __init__(self, stage):
+    def __init__(self, stage, objects=OBJECTS, colors=None):
         self.stage = stage
+        self.objects = tuple(objects)
         self.context = Context()
         rclpy.init(context=self.context, signal_handler_options=SignalHandlerOptions.NO)
         self.node = rclpy.create_node("hardware_scene", context=self.context, use_global_arguments=False)
@@ -58,7 +61,19 @@ class SceneTracking:
         self.executor.add_node(self.node)
         self.buffer = Buffer(node=self.node)
         self.listener = TransformListener(self.buffer, self.node)
-        self.models = {name: body_surface(stage, name) for name in ANCHORS}
+        self.models = {name: body_surface(stage, name) for name in self.objects if name in ANCHORS}
+        self.markers, self.marker_positions, self.marker_stamps = {}, {}, {}
+        colors = display_colors(self.objects, colors)
+        with Usd.EditContext(stage, stage.GetSessionLayer()):
+            for name, color in zip(self.objects, colors):
+                if name in self.models:
+                    continue
+                marker = UsdGeom.Sphere.Define(stage, '/World/TrackedObjects/'+name)
+                marker.CreateRadiusAttr(.0125)
+                marker.CreateDisplayColorAttr([tuple(float(value)/255 for value in color[::-1])])
+                marker.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
+                self.markers[name] = marker
+                self.marker_positions[name] = marker.AddTranslateOp()
         island = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
             stage.GetPrimAtPath("/World/kitchen_island")).ComputeAlignedBox()
         self.table_min, self.table_max = np.array(island.GetMin()), np.array(island.GetMax())
@@ -66,26 +81,49 @@ class SceneTracking:
         self.last_camera = 0.
         self.camera_info = None
         self.calibration_status = None
+        self.calibration_valid_after_ns = 0
         self.publishers = {}
-        for name in ANCHORS:
+        for name in self.objects:
             prefix = "/object_tracker/" + name
             self.node.create_subscription(PoseStamped, prefix + "/pose",
-                lambda msg, key=name: self.poses.update({key: msg}), qos_profile_sensor_data)
+                lambda msg, key=name: self.receive(msg, key, self.poses), qos_profile_sensor_data)
             self.node.create_subscription(PointCloud2, prefix + "/points",
-                lambda msg, key=name: self.clouds.update({key: msg}), qos_profile_sensor_data)
+                lambda msg, key=name: self.receive(msg, key, self.clouds), qos_profile_sensor_data)
             self.publishers[name] = self.node.create_publisher(
                 PoseStamped, "/hardware_bringup/" + name + "/model_pose", 1)
         self.node.create_subscription(CameraInfo, "/camera/camera/color/camera_info",
             lambda msg: setattr(self, "camera_info", msg), qos_profile_sensor_data)
         self.node.create_subscription(String, "/hardware_bringup/calibration_status",
-            lambda msg: setattr(self, "calibration_status", msg.data), 1)
+            self.calibration, 1)
         self.node.get_logger().info("Waiting for calibrated RealSense object surfaces; XYZ only.")
 
+    def calibration(self, message):
+        if message.data != self.calibration_status:
+            self.calibration_valid_after_ns = self.node.get_clock().now().nanoseconds
+        self.calibration_status = message.data
+        if message.data != 'ready':
+            self.poses.clear()
+            self.clouds.clear()
+            self.previous.clear()
+            self.last_camera = 0.
+
+    def receive(self, message, name, target):
+        if (self.calibration_status in (None, 'ready')
+                and Time.from_msg(message.header.stamp).nanoseconds >= self.calibration_valid_after_ns):
+            target[name] = message
+
     def update(self):
-        for _ in range(8):
+        for _ in range(max(8, 4*len(getattr(self, 'objects', OBJECTS)))):
             self.executor.spin_once(timeout_sec=0)
         if self.calibration_status not in (None, 'ready'):
             self.poses.clear()
+            self.clouds.clear()
+            self.previous.clear()
+            if getattr(self, 'markers', None):
+                with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
+                    for marker in self.markers.values():
+                        marker.GetVisibilityAttr().Set(UsdGeom.Tokens.invisible)
+                self.marker_stamps.clear()
             return
         with Usd.EditContext(self.stage, self.stage.GetSessionLayer()):
             for name, pose in list(self.poses.items()):
@@ -101,6 +139,9 @@ class SceneTracking:
                 p = pose.pose.position
                 centre = np.array([p.x, p.y, p.z])
                 if not np.isfinite(centre).all() or cloud.width < 40:
+                    continue
+                if name not in self.models:
+                    self.update_marker(name, pose, centre)
                     continue
                 points = point_cloud2.read_points_numpy(cloud, field_names=("x", "y", "z"))
                 root, fit, anchor = self.models[name]
@@ -122,7 +163,24 @@ class SceneTracking:
                 self.publishers[name].publish(result)
                 if last is None:
                     self.node.get_logger().info(f"{name}: live XYZ updates active.")
+            for name, marker in self.markers.items():
+                if time.monotonic()-self.marker_stamps.get(name, 0.) > .6:
+                    marker.GetVisibilityAttr().Set(UsdGeom.Tokens.invisible)
             self.update_camera()
+
+    def update_marker(self, name, pose, centre):
+        """Unknown geometry is represented only by its measured surface position."""
+        marker = self.markers[name]
+        first = name not in self.marker_stamps
+        self.marker_positions[name].Set(Gf.Vec3d(*map(float, centre)))
+        marker.GetVisibilityAttr().Set(UsdGeom.Tokens.inherited)
+        self.marker_stamps[name] = time.monotonic()
+        result = PoseStamped(header=pose.header)
+        result.pose.position.x, result.pose.position.y, result.pose.position.z = map(float, centre)
+        result.pose.orientation.w = 1.
+        self.publishers[name].publish(result)
+        if first:
+            self.node.get_logger().info(f"{name}: live XYZ marker active (no registered mesh).")
 
     def update_camera(self):
         if self.camera_info is None or time.monotonic()-self.last_camera < 1.:

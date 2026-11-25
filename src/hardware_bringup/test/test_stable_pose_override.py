@@ -129,3 +129,22 @@ def test_missing_raw_box_requires_fresh_stable_pose_and_bounded_geometry_cache(m
     node.now = 102.
     override.receive(pose(102.), 'tea_cup')
     assert override.select_missing('tea_cup', 102.) is None  # Raw geometry is over two seconds old.
+
+
+def test_configured_objects_get_independent_pose_topics_and_size_histories():
+    topics = []
+    node = Node()
+    node.create_subscription = lambda kind, topic, callback, depth: topics.append(topic) or object()
+    names = tuple(f'object_{index}' for index in range(10))
+    override = OVERRIDE.StablePoseOverrides(node, objects=names)
+    assert topics == ['/'+name+'_pose' for name in names]
+    assert set(override.sizes) == set(names)
+    for index, name in enumerate(names):
+        message = pose()
+        message.pose.position.x = float(index)
+        override.receive(message, name)
+        matrix, size, stable = override.select(name, np.eye(4), [.1, .2, .3], 100., 99.9)
+        assert stable and matrix[0, 3] == index
+        np.testing.assert_array_equal(size, [.1, .2, .3])
+    override.receive(pose(), 'unconfigured')
+    assert 'unconfigured' not in override.poses

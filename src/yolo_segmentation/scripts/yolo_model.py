@@ -9,21 +9,24 @@ OBJECTS = ('tea_cup', 'tea_infuser')
 
 
 class YoloMasks:
-    def __init__(self, model_path, image_size=640, confidence=0.20):
+    def __init__(self, model_path, image_size=640, confidence=0.20, objects=OBJECTS):
         if not torch.cuda.is_available():
             raise RuntimeError('YOLO segmentation needs CUDA.')
         if image_size <= 0 or not np.isfinite(confidence) or not 0 <= confidence <= 1:
             raise ValueError('Use a positive image size and confidence between zero and one.')
         torch.set_num_threads(4)
+        self.objects = tuple(objects)
+        if not self.objects or len(set(self.objects)) != len(self.objects):
+            raise ValueError('Provide a nonempty list of unique object names.')
         self.model = YOLOE(str(model_path))
         self.options = dict(imgsz=int(image_size), conf=float(confidence), device=0,
                             quantize=16, retina_masks=True, verbose=False, save=False)
         self.profiles = {}
 
     def initialize(self, camera, bgr, boxes):
-        """Cache reference appearance once; boxes are cup/infuser XYXY or None."""
-        if len(boxes) != len(OBJECTS):
-            raise ValueError('Provide cup and infuser boxes, using None for a skipped object.')
+        """Cache reference appearance once; one XYXY box or None per object."""
+        if len(boxes) != len(self.objects):
+            raise ValueError('Provide one box per object, using None for a skipped object.')
         selected = [i for i, box in enumerate(boxes) if box is not None]
         if not selected:
             self.profiles[camera] = (None, [])
@@ -35,12 +38,12 @@ class YoloMasks:
         self.profiles[camera] = (self.model.model.pe.detach().clone(), selected)
 
     def predict(self, camera, bgr):
-        """Return two native-size masks, with zeros for missing/skipped objects."""
-        masks = np.zeros((len(OBJECTS), *bgr.shape[:2]), dtype=bool)
+        """Return native-size masks, with zeros for missing/skipped objects."""
+        masks = np.zeros((len(self.objects), *bgr.shape[:2]), dtype=bool)
         embedding, selected = self.profiles.get(camera, (None, []))
         if not selected:
             return masks
-        names = [OBJECTS[i] for i in selected]
+        names = [self.objects[i] for i in selected]
         # The public setter rebuilds the predictor; refresh both model copies.
         self.model.model.set_classes(names, embedding)
         if self.model.predictor is not None:

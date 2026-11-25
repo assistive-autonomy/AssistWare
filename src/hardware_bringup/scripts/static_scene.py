@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static hardware reference scene; all edits stay in the USD session layer."""
 import argparse
+import json
 import signal
 import traceback
 
@@ -39,7 +40,10 @@ def main():
     parser.add_argument("--robot-state", choices=("true", "false"), default="false")
     parser.add_argument("--joint-prefix", default="clare_")
     parser.add_argument("--f2g", choices=("true", "false"), default="false")
+    parser.add_argument("--objects", default='["tea_cup", "tea_infuser"]')
+    parser.add_argument("--object-colors", default="null")
     args = parser.parse_args()
+    objects, colors = tuple(json.loads(args.objects)), json.loads(args.object_colors)
 
     from isaacsim import SimulationApp
     app = SimulationApp({"headless": args.headless == "true",
@@ -91,10 +95,10 @@ def main():
                         raise RuntimeError("Could not enable Isaac's bundled ROS runtime")
                 if args.tracking == "true":
                     from scene_tracking import SceneTracking
-                    tracking = SceneTracking(stage)
+                    tracking = SceneTracking(stage, objects=objects, colors=colors)
                     if args.f2g == "true":
                         from f2g_visuals import F2GVisuals
-                        f2g_visuals = F2GVisuals(stage, node=tracking.node)
+                        f2g_visuals = F2GVisuals(stage, node=tracking.node, objects=objects, colors=colors)
                 if args.robot_state == "true":
                     from robot_joint_mirror import RobotJointMirror
                     robot_joints = RobotJointMirror(stage, node=tracking.node if tracking else None,

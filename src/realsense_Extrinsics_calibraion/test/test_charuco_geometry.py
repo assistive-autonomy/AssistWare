@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import pytest
 
-from realsense_world_viz.charuco_geometry import (
+from realsense_Extrinsics_calibraion.charuco_geometry import (
     MarkerGridGeometry, camera_from_board, inverse_transform, mean_transform,
     register_board, rigid_transform,
 )

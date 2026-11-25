@@ -1,63 +1,36 @@
-"""Validate models before starting either tracker; reuse the existing world TF."""
+"""Manually select configured objects; reuse the running camera and saved world TF."""
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, OpaqueFunction, RegisterEventHandler
+from launch.actions import DeclareLaunchArgument, EmitEvent, OpaqueFunction, RegisterEventHandler, SetLaunchConfiguration
 from launch.conditions import IfCondition
-from launch.event_handlers import OnProcessExit
+from launch.event_handlers import OnShutdown
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterValue
+from realsense_object_tracker.object_config import load_objects
+from realsense_object_tracker.tracking_rviz import build_tracking_rviz, remove_tracking_rviz
 
-from realsense_object_tracker.model_config import validate_model_path
 
-
-def start_tracking(context, share):
-    get = lambda key: LaunchConfiguration(key).perform(context)
-    target = get('target')
-    if target not in ('both', 'tea_cup', 'tea_infuser'):
-        raise ValueError('target must be both, tea_cup or tea_infuser')
-    targets = ('tea_cup', 'tea_infuser') if target == 'both' else (target,)
-    # Validate every required model before launching any process or RViz window.
-    for selected in targets:
-        validate_model_path(selected, get('cup_weights'), get('infuser_weights'))
-    interpreter = Path(get('python')).expanduser()
-    if not interpreter.is_file():
-        raise ValueError('YOLO Python interpreter does not exist: '+str(interpreter))
-    trackers = []
-    handlers = []
-    for selected in targets:
-        parameters = {key: ParameterValue(get(key), value_type=str)
-                      for key in ('cup_weights', 'infuser_weights', 'infuser_class')}
-        parameters['target'] = selected
-        tracker = Node(
-            package='realsense_object_tracker', executable='tracker',
-            name=selected if target == 'both' else 'object_tracker',
-            namespace='object_tracker' if target == 'both' else '',
-            prefix=[str(interpreter)], output='screen',
-            parameters=[get('params'), parameters])
-        trackers.append(tracker)
-        handlers.append(RegisterEventHandler(OnProcessExit(
-            target_action=tracker,
-            on_exit=[EmitEvent(event=Shutdown(
-                reason=selected+' tracker exited; closing this launch and RViz.'))])))
-    rviz_config = 'tracking.rviz' if target == 'both' else 'tracking_single.rviz'
-    return handlers + trackers + [
-        Node(package='rviz2', executable='rviz2', name='object_tracker_rviz',
-             arguments=['-d', str(share/'rviz'/rviz_config)],
-             condition=IfCondition(LaunchConfiguration('rviz')))]
+def _prepare_rviz(context, template):
+    objects = load_objects(LaunchConfiguration('objects_file').perform(context))
+    path = build_tracking_rviz(objects, template)
+    return [SetLaunchConfiguration('tracking_rviz_file', path), RegisterEventHandler(OnShutdown(
+        on_shutdown=[OpaqueFunction(function=remove_tracking_rviz, args=[path])]))]
 
 
 def generate_launch_description():
     share = Path(get_package_share_directory('realsense_object_tracker'))
-    args = [DeclareLaunchArgument(name, default_value=value) for name, value in {
-        'python': str(Path.home()/'ros2_ws/.venv_yolo/bin/python'),
-        'params': str(share/'config/tracker.yaml'),
-        'target': 'both',
-        'cup_weights': str(Path.home()/'ros2_ws/yolo26n-seg.pt'),
-        'infuser_weights': str(Path.home()/'ros2_ws/models/tea_infuser_yoloe.pt'),
-        'infuser_class': 'tea_infuser', 'rviz': 'true',
-    }.items()]
-    return LaunchDescription(args + [OpaqueFunction(function=start_tracking, kwargs={'share': share})])
+    return LaunchDescription([
+        DeclareLaunchArgument('rviz', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('objects_file', default_value=str(share / 'config/objects.yaml')),
+        OpaqueFunction(function=_prepare_rviz, args=[share / 'rviz/tracking.rviz']),
+        Node(package='realsense_object_tracker', executable='tracker', name='object_tracker',
+             parameters=[str(share / 'config/tracker.yaml'),
+                         {'objects_file': LaunchConfiguration('objects_file')}], output='screen',
+             on_exit=[EmitEvent(event=Shutdown(reason='Object tracker stopped'))]),
+        Node(package='rviz2', executable='rviz2', name='object_tracker_rviz',
+             arguments=['-d', LaunchConfiguration('tracking_rviz_file')],
+             condition=IfCondition(LaunchConfiguration('rviz'))),
+    ])

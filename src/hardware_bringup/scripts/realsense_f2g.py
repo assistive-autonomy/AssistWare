@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One physical RealSense view: box-prompted SAM masks and asynchronous F2G poses."""
+"""One physical RealSense view: manual box prompts, SAM/YOLO masks and asynchronous F2G poses."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -21,22 +21,67 @@ from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
 from std_msgs.msg import Header, String
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker
+from realsense_object_tracker.object_config import colors_for, load_objects
 
 from realsense_f2g_data import OBJECTS, RgbdRectifier, display_preview, infer_frame, transform_matrix
 from stable_pose_override import StablePoseOverrides
 
 
-WINDOW = 'RealSense | SAM + F2G'
-COLORS = ((40, 180, 255), (255, 220, 40))
+WINDOW = 'RealSense | Masks + F2G'
+
+
+class MaskTracker:
+    """One physical camera, reusing the existing SAM and visual-prompt YOLO backends."""
+
+    def __init__(self, segmenter, checkpoint, yolo_model, objects=OBJECTS):
+        if segmenter not in ('sam', 'yolo'):
+            raise ValueError('segmenter must be sam or yolo')
+        self.segmenter = segmenter
+        package = 'sam2_segmentation' if segmenter == 'sam' else 'yolo_segmentation'
+        sys.path.insert(0, str(Path(get_package_prefix(package)) / 'lib' / package))
+        if segmenter == 'sam':
+            import torch
+            from sam2_video_stream import Sam2VideoStream
+            from sam2.build_sam import build_sam2_video_predictor
+            if not torch.cuda.is_available():
+                raise RuntimeError('SAM needs CUDA; use the sam2_home virtual environment')
+            torch.set_num_threads(4)
+            self.torch = torch
+            predictor = build_sam2_video_predictor('configs/sam2.1/sam2.1_hiera_s.yaml',
+                str(Path(checkpoint).expanduser()), device='cuda', vos_optimized=False)
+            self.backend = Sam2VideoStream(predictor)
+        else:
+            from yolo_model import YoloMasks
+            path = Path(yolo_model).expanduser()
+            if not path.is_file():
+                raise FileNotFoundError(f'YOLO visual-prompt model not found: {path}')
+            self.backend = YoloMasks(path, objects=objects)
+
+    def process(self, rgb, boxes):
+        if self.segmenter == 'sam':
+            with self.torch.autocast('cuda', dtype=self.torch.bfloat16):
+                return self.backend.process(rgb, boxes)
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        if 'camera' not in self.backend.profiles:
+            self.backend.initialize('camera', bgr, boxes)
+        return self.backend.predict('camera', bgr)
+
+    def reset(self):
+        self.backend.reset()
 
 
 class RealSenseF2G(Node):
-    def __init__(self):
-        super().__init__('realsense_f2g')
-        for name, value in [('display', True), ('camera_boxes', [0]*8), ('rate_hz', 15.),
+    def __init__(self, **kwargs):
+        super().__init__('realsense_f2g', **kwargs)
+        self.objects = load_objects(self.declare_parameter('objects_file', '').value)
+        self.colors = colors_for(self.objects)
+        for name, value in [('segmenter', 'sam'), ('display', True),
+                            ('camera_boxes', [0]*(4*len(self.objects))), ('rate_hz', 15.),
                             ('max_request_hz', 5.), ('http_timeout', 2.),
                             ('checkpoint', str(Path(os.environ.get('SAM2_ROOT', str(Path.home()/'sam2_home')))
-                                               /'checkpoints/sam2.1_hiera_small.pt'))]:
+                                               /'checkpoints/sam2.1_hiera_small.pt')),
+                            ('yolo_model', str(Path(os.environ.get('YOLO_ROOT', str(Path.home()/'yolo_home')))
+                                               /'checkpoints/yoloe-26m-seg.pt'))]:
             self.declare_parameter(name, value)
         self.display = self.get_parameter('display').value
         self.rate = float(self.get_parameter('rate_hz').value)
@@ -47,28 +92,21 @@ class RealSenseF2G(Node):
             raise ValueError('Use positive rate, request frequency and bounded HTTP timeout')
         self.request_interval = 1/request_hz
         values = self.get_parameter('camera_boxes').value
-        if len(values) != 8 or any(value < 0 for value in values):
-            raise ValueError('camera_boxes must be cup XYWH then infuser XYWH')
+        if len(values) != 4*len(self.objects) or any(value < 0 for value in values):
+            raise ValueError('camera_boxes must provide XYWH for each configured object')
         self.boxes = [np.array([x, y, x+w, y+h], dtype=np.float32) if w and h else None
-                      for x, y, w, h in np.asarray(values).reshape(2, 4)] if any(values) else None
+                      for x, y, w, h in np.asarray(values).reshape(len(self.objects), 4)] if any(values) else None
         if not self.display and self.boxes is None:
-            raise ValueError('Headless SAM requires camera_boxes')
-        sys.path.insert(0, str(Path(get_package_prefix('sam2_segmentation'))/'lib/sam2_segmentation'))
+            raise ValueError('Headless segmentation requires camera_boxes')
         sys.path.insert(0, get_package_share_directory('f2g'))
-        from sam2_video_stream import Sam2VideoStream
-        from sam2.build_sam import build_sam2_video_predictor
         from realsense_object_tracker.geometry import CentreTrack, masked_points
         import isaac_f2g_live
-        import torch
-        if not torch.cuda.is_available():
-            raise RuntimeError('SAM needs CUDA; use the sam2_home virtual environment')
-        torch.set_num_threads(4)
-        self.torch, self.api, self.masked_points = torch, isaac_f2g_live, masked_points
-        self.get_logger().info('Loading SAM 2.1 Small for the physical RealSense camera...')
-        self.predictor = build_sam2_video_predictor('configs/sam2.1/sam2.1_hiera_s.yaml',
-            str(Path(self.get_parameter('checkpoint').value).expanduser()), device='cuda', vos_optimized=False)
-        self.tracker = Sam2VideoStream(self.predictor)
-        self.centres = {name: CentreTrack(.12, .6, .20) for name in OBJECTS}
+        self.api, self.masked_points = isaac_f2g_live, masked_points
+        self.segmenter = self.get_parameter('segmenter').value
+        self.get_logger().info(f'Loading {self.segmenter.upper()} for the physical RealSense camera...')
+        self.tracker = MaskTracker(self.segmenter, self.get_parameter('checkpoint').value,
+                                  self.get_parameter('yolo_model').value, self.objects)
+        self.centres = {name: CentreTrack(.12, .6, .20) for name in self.objects}
         self.rectifier, self.pending = RgbdRectifier(), None
         self.buffer = Buffer(node=self)
         self.listener = TransformListener(self.buffer, self)
@@ -80,53 +118,53 @@ class RealSenseF2G(Node):
         self.sync.registerCallback(self.receive)
         self.create_subscription(String, '/hardware_bringup/calibration_status', self.calibration, 1)
         self.publisher = self.create_publisher(String, '/hardware_bringup/f2g/predictions', 1)
-        self.overrides = StablePoseOverrides(self)
+        self.overrides = StablePoseOverrides(self, objects=self.objects)
         self.surfaces = {name: [self.create_publisher(kind, f'/object_tracker/{name}/{suffix}', 1)
             for kind, suffix in [(PointCloud2, 'points'), (PoseStamped, 'pose'), (Marker, 'centre_marker'),
-                                 (String, 'status')]] for name in OBJECTS}
+                                 (String, 'status')]] for name in self.objects}
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='real-f2g-http')
         self.future = None
         self.sequence = self.generation = 0
         self.calibration_ready = True
+        self.calibration_valid_after_ns = 0
         self.last_request = self.last_frame = self.last_preview_time = self.last_notice = 0.
         self.preview = None
         self.preview_context = None
         self.shape = None
         self.server_ready = False
-        self.get_logger().info('Waiting for calibrated RGB-D. Draw cup, then infuser. R redraws; Q hides preview.')
+        self.get_logger().info('Waiting for calibrated RGB-D. Draw '+', then '.join(self.objects)+
+                               '. R redraws; Q hides preview.')
 
     def calibration(self, message):
         ready = message.data == 'ready'
+        if ready != self.calibration_ready:
+            self.calibration_valid_after_ns = self.get_clock().now().nanoseconds
         if self.calibration_ready and not ready:
             self.generation += 1
             self.pending = None
             self.preview = None
             self.preview_context = None
             self.overrides.clear()
+            for centre in self.centres.values():
+                centre.centre = centre.stamp = None
         self.calibration_ready = ready
 
     def receive(self, rgb, depth, info):
-        if self.calibration_ready:
+        if (self.calibration_ready
+                and Time.from_msg(rgb.header.stamp).nanoseconds >= self.calibration_valid_after_ns):
             self.pending = (rgb, depth, info)
 
     def select_boxes(self, rgb):
-        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        boxes = []
-        for name in OBJECTS:
-            preview = bgr.copy()
-            cv2.putText(preview, f'{name}: draw box, Enter accepts, C skips', (12, 30),
-                        cv2.FONT_HERSHEY_SIMPLEX, .65, (0, 255, 255), 2)
-            cv2.imshow(WINDOW, preview)
-            x, y, w, h = cv2.selectROI(WINDOW, preview, False, False)
-            boxes.append(np.array([x, y, x+w, y+h], dtype=np.float32) if w and h else None)
-        self.get_logger().info('SAM boxes selected. Waiting for the separate F2G server if it is not READY yet.')
+        from realsense_object_tracker.manual_masks import select_boxes
+        boxes = select_boxes(rgb, WINDOW, self.objects)
+        self.get_logger().info('Boxes selected. Waiting for the separate F2G server if it is not READY yet.')
         return boxes
 
     def publish_surfaces(self, frame, masks):
         header = Header(frame_id='world')
         header.stamp.sec, header.stamp.nanosec = frame['stamp']['sec'], frame['stamp']['nanosec']
         stamp = header.stamp.sec+header.stamp.nanosec*1e-9
-        for name, mask, color in zip(OBJECTS, masks, COLORS):
+        for name, mask, color in zip(self.objects, masks, self.colors):
             mask = cv2.erode(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
             points = self.masked_points(frame['depth'], mask, frame['K'].ravel())
             cloud_pub, pose_pub, marker_pub, status_pub = self.surfaces[name]
@@ -165,7 +203,10 @@ class RealSenseF2G(Node):
         self.future = None
         try:
             result, preview = future.result()
-            if generation != self.generation or not self.calibration_ready or time.monotonic()-created > 2.:
+            stamp = result['stamp']
+            age = self.get_clock().now().nanoseconds/1e9-stamp['sec']-stamp['nanosec']/1e9
+            if (generation != self.generation or not self.calibration_ready
+                    or time.monotonic()-created > 2. or not -.05 <= age <= 2.):
                 return
             self.publisher.publish(String(data=json.dumps(result, allow_nan=False)))
             self.preview, self.last_preview_time = preview, time.monotonic()
@@ -177,7 +218,7 @@ class RealSenseF2G(Node):
         except Exception as exc:
             self.server_ready = False
             if time.monotonic()-self.last_notice > 3:
-                self.get_logger().warning(f'F2G unavailable; SAM continues, retrying: {exc}')
+                self.get_logger().warning(f'F2G unavailable; mask tracking continues, retrying: {exc}')
                 self.last_notice = time.monotonic()
 
     def process(self):
@@ -186,6 +227,8 @@ class RealSenseF2G(Node):
         if item is None or not self.calibration_ready:
             return
         rgb, depth, info = item
+        if Time.from_msg(rgb.header.stamp).nanoseconds < self.calibration_valid_after_ns:
+            return
         age = (self.get_clock().now()-Time.from_msg(rgb.header.stamp)).nanoseconds/1e9
         if not -.05 <= age <= .5:
             return
@@ -208,32 +251,37 @@ class RealSenseF2G(Node):
         self.shape = shape
         if self.boxes is None:
             self.boxes = self.select_boxes(frame['rgb'])
-        with self.torch.autocast('cuda', dtype=self.torch.bfloat16):
-            masks = self.tracker.process(frame['rgb'], self.boxes)
+        masks = self.tracker.process(frame['rgb'], self.boxes)
+        if masks.shape != (len(self.objects), *frame['depth'].shape):
+            raise ValueError('Segmenter masks must match every configured object and captured RGB-D image')
         age = (self.get_clock().now()-Time.from_msg(rgb.header.stamp)).nanoseconds/1e9
         if age > .6:
-            return  # Selection may take seconds; initialize SAM but do not publish an old capture.
+            return  # Selection may take seconds; initialize masks but do not publish an old capture.
         self.publish_surfaces(frame, masks)
         now = time.monotonic()
         if self.future is None and now-self.last_request >= self.request_interval:
             request_masks = masks.copy()
-            self.future = self.pool.submit(infer_frame, self.api, frame, request_masks, self.timeout)
+            self.future = self.pool.submit(infer_frame, self.api, frame, request_masks, self.timeout,
+                                           self.objects, self.colors)
             self.request_metadata = (self.generation, now, frame, request_masks)
             self.last_request = now
         if self.display:
             preview = cv2.cvtColor(frame['rgb'], cv2.COLOR_RGB2BGR)
             overlay = preview.copy()
-            for mask, color in zip(masks, COLORS):
+            for mask, color in zip(masks, self.colors):
                 overlay[mask] = color
             preview = cv2.addWeighted(preview, .65, overlay, .35, 0)
             stable = False
             if self.preview_context is not None and now-self.last_preview_time < 2.:
                 result, capture, capture_masks = self.preview_context
-                boxes, stable = display_preview(self.api, capture, capture_masks, result, self.overrides,
-                                               self.get_clock().now().nanoseconds/1e9)
-                if boxes is not None:
-                    preview = boxes  # Both raw and stabilised boxes use their exact captured RGB.
-            label = 'F2G connected' if self.server_ready else 'Waiting for F2G server; SAM is tracking'
+                now_s = self.get_clock().now().nanoseconds/1e9
+                capture_age = now_s-capture['stamp']['sec']-capture['stamp']['nanosec']/1e9
+                if -.05 <= capture_age <= 2.:
+                    boxes, stable = display_preview(self.api, capture, capture_masks, result, self.overrides,
+                                                   now_s, self.objects, self.colors)
+                    if boxes is not None:
+                        preview = boxes  # Both raw and stabilised boxes use their exact captured RGB.
+            label = 'F2G connected' if self.server_ready else 'Waiting for F2G server; masks are tracking'
             if self.server_ready:
                 label = 'Localisation poses' if stable else 'F2G raw poses'
             cv2.putText(preview, label+' | R: redraw, Q: hide', (12, 28), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 255, 255), 1)
@@ -271,7 +319,8 @@ def main(args=None):
             cv2.resizeWindow(WINDOW, 1280, 720)
         while rclpy.ok():
             started = time.monotonic()
-            for _ in range(16):
+            # Catch up after box selection or slow inference before taking the newest RGB-D frame.
+            for _ in range(128):
                 rclpy.spin_once(node, timeout_sec=0)
             node.process()
             if node.display:

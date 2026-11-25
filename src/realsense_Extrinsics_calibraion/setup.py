@@ -1,7 +1,7 @@
 from glob import glob
 from setuptools import setup
 
-name = 'realsense_world_viz'
+name = 'realsense_Extrinsics_calibraion'
 
 setup(
     name=name,
@@ -18,11 +18,10 @@ setup(
     zip_safe=True,
     maintainer='Farhad',
     maintainer_email='farhad@example.com',
-    description='RealSense point cloud, tabletop auto calibration and RViz2 in world coordinates',
+    description='Fixed-board RealSense extrinsic calibration and saved camera transform',
     license='Apache-2.0',
     entry_points={'console_scripts': [
-        'auto_table_tf = realsense_world_viz.auto_table_tf:main',
-        'cloud_monitor = realsense_world_viz.monitor:main',
-        'board_tf = realsense_world_viz.board_tf:main',
+        'board_tf = realsense_Extrinsics_calibraion.board_tf:main',
+        'saved_extrinsics = realsense_Extrinsics_calibraion.saved_extrinsics:main',
     ]},
 )

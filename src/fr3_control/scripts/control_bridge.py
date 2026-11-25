@@ -79,12 +79,23 @@ def trajectory_command(message, now_ns):
                 duration=duration.sec+duration.nanosec/1e9, gripper=hand)
 
 
-def ssh_command(host, container, command):
+def ssh_command(host, container, command, worker='remote_control.py', helpers=()):
     if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.@-]*', host):
         raise ValueError('Invalid SSH host')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', container):
         raise ValueError('Invalid container name')
-    helper = Path(__file__).with_name('remote_control.py').read_text()
+    if worker not in ('remote_control.py', 'remote_twist_control.py') or any(
+            name not in ('remote_control', 'cartesian_velocity') for name in helpers):
+        raise ValueError('Unknown robot command worker')
+    helper = ''
+    if helpers:
+        helper = 'import sys, types\n'
+        for name in helpers:
+            source = Path(__file__).with_name(name+'.py').read_text()
+            helper += (f'_module = types.ModuleType({name!r})\n'
+                       f'sys.modules[{name!r}] = _module\n'
+                       f'exec({source!r}, _module.__dict__)\n')
+    helper += Path(__file__).with_name(worker).read_text()
     remote = 'source /opt/ros/humble/setup.bash; exec '+shlex.join([
         'env', 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp',
         'python3', '-u', '-c', helper, json.dumps(command, allow_nan=False)])

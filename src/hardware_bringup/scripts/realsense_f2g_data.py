@@ -3,17 +3,20 @@ import io
 
 import cv2
 import numpy as np
+from realsense_object_tracker.object_config import DEFAULT_OBJECTS, colors_for
 
 
-OBJECTS = ('tea_cup', 'tea_infuser')
+OBJECTS = DEFAULT_OBJECTS
+BATCH_SIZE = 3  # The existing F2G server's bounded GPU batch size.
 
 
-def display_preview(api, frame, masks, result, overrides, now_s):
+def display_preview(api, frame, masks, result, overrides, now_s, objects=OBJECTS, colors=None):
     """Project optional world-pose overrides onto the original captured RGB."""
     preview, stable = None, False
     world_camera = np.linalg.inv(frame['T_world_optical'])
     capture_s = frame['stamp']['sec']+frame['stamp']['nanosec']/1e9
-    for index, name in enumerate(OBJECTS):
+    colors = colors_for(objects) if colors is None else colors
+    for index, name in enumerate(objects):
         prediction = result['objects'].get(name)
         if prediction is None:
             selected = overrides.select_missing(name, now_s)
@@ -26,7 +29,7 @@ def display_preview(api, frame, masks, result, overrides, now_s):
                                                     prediction['size_m'], now_s, capture_s)
             camera_object = world_camera @ matrix if active else np.asarray(prediction['T_cam_obj'])
         preview = api.pose_preview(frame['rgb'], masks[index], frame['K'], camera_object, size,
-                                   rgba=preview, box_color=((255, 180, 40), (40, 220, 255))[index])
+                                   rgba=preview, box_color=colors[index][::-1])
         stable |= active
     return (cv2.cvtColor(preview, cv2.COLOR_RGBA2BGR) if preview is not None else None), stable
 
@@ -105,34 +108,39 @@ class RgbdRectifier:
                     stamp=dict(sec=int(rgb.header.stamp.sec), nanosec=int(rgb.header.stamp.nanosec)))
 
 
-def infer_frame(api, frame, masks, timeout=2.):
+def infer_frame(api, frame, masks, timeout=2., objects=OBJECTS, colors=None):
+    """Infer every selected object in bounded batches from the same RGB-D capture."""
     masks = np.asarray(masks)
-    if (masks.shape != (len(OBJECTS), *frame['depth'].shape)
+    if (masks.shape != (len(objects), *frame['depth'].shape)
             or masks.dtype.kind not in 'bu' or not np.isin(masks, [0, 1, 255]).all()):
-        raise ValueError('SAM must provide two binary masks matching the RGB-D image')
+        raise ValueError('Segmenter must provide binary masks matching the RGB-D image, one per configured object')
+    colors = colors_for(objects) if colors is None else colors
     masks = masks.astype(bool)
     selected = [i for i, mask in enumerate(masks)
                 if np.count_nonzero(mask & np.isfinite(frame['depth']) & (frame['depth'] > 0)) >= 50]
     if not selected:
         return dict(frame_id='world', stamp=frame['stamp'], capture_id=frame['capture_id'],
                     objects={}, inference_ms=0.), None
-    buffer = io.BytesIO()
-    np.savez(buffer, rgb=frame['rgb'], depth=frame['depth'], K=frame['K'],
-             masks=np.ascontiguousarray(masks[selected], dtype=np.uint8),
-             frame_id=np.array(frame['capture_id'], dtype=np.int64))
-    result = api.request_json(api.SERVER_URL+'/predict_batch', body=buffer.getvalue(), timeout=timeout)
-    if (not result.get('ok') or result.get('frame_id') != frame['capture_id']
-            or len(result.get('results', [])) != len(selected)):
-        raise ValueError('F2G batch response does not match the captured RGB-D frame')
-    objects, preview = {}, None
-    for index, prediction in zip(selected, result['results']):
-        camera_object, size = api.validate_prediction(prediction, frame['capture_id'])
-        objects[OBJECTS[index]] = dict(T_world_obj=(frame['T_world_optical'] @ camera_object).tolist(),
-                                      T_cam_obj=camera_object.tolist(), size_m=size.tolist())
-        preview = api.pose_preview(frame['rgb'], masks[index], frame['K'], camera_object, size,
-                                   rgba=preview, box_color=((255, 180, 40), (40, 220, 255))[index])
-    inference_ms = float(result['inference_ms'])
-    if not np.isfinite(inference_ms) or inference_ms < 0:
-        raise ValueError('F2G returned invalid inference timing')
+    predictions, preview, inference_ms = {}, None, 0.
+    for start in range(0, len(selected), BATCH_SIZE):
+        indices = selected[start:start+BATCH_SIZE]
+        buffer = io.BytesIO()
+        np.savez(buffer, rgb=frame['rgb'], depth=frame['depth'], K=frame['K'],
+                 masks=np.ascontiguousarray(masks[indices], dtype=np.uint8),
+                 frame_id=np.array(frame['capture_id'], dtype=np.int64))
+        result = api.request_json(api.SERVER_URL+'/predict_batch', body=buffer.getvalue(), timeout=timeout)
+        if (not result.get('ok') or result.get('frame_id') != frame['capture_id']
+                or len(result.get('results', [])) != len(indices)):
+            raise ValueError('F2G batch response does not match the captured RGB-D frame')
+        elapsed = float(result['inference_ms'])
+        if not np.isfinite(elapsed) or elapsed < 0:
+            raise ValueError('F2G returned invalid inference timing')
+        inference_ms += elapsed
+        for index, prediction in zip(indices, result['results']):
+            camera_object, size = api.validate_prediction(prediction, frame['capture_id'])
+            predictions[objects[index]] = dict(T_world_obj=(frame['T_world_optical'] @ camera_object).tolist(),
+                                             T_cam_obj=camera_object.tolist(), size_m=size.tolist())
+            preview = api.pose_preview(frame['rgb'], masks[index], frame['K'], camera_object, size,
+                                       rgba=preview, box_color=colors[index][::-1])
     return dict(frame_id='world', stamp=frame['stamp'], capture_id=frame['capture_id'],
-                objects=objects, inference_ms=inference_ms), cv2.cvtColor(preview, cv2.COLOR_RGBA2BGR)
+                objects=predictions, inference_ms=inference_ms), cv2.cvtColor(preview, cv2.COLOR_RGBA2BGR)

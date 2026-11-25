@@ -2,7 +2,13 @@ clc
 clear all
 close all
 q7 = [0 -.7854 0 -2.3562 0 1.5708 .7854];
-% run_fr3_fast(q7,'open')   % Seven joint angles, then open.
-run_fr3_fast(q7,'close')  % Seven joint angles, then close.
-% run_fr3_fast(q7)          % Preserve gripper.
-% run_fr3_fast()            % Home; preserve gripper.
+run_fr3_fast(q7,'open')   
+
+
+% q7 = [-0.0111 -0.4255 -0.0954 -2.2128 -0.0218 1.7584 0.7292];
+% q7 = [0 -.7854 0 -2.0562 0 1.5708 .7854];
+% run_fr3_fast(q7,'close')  
+
+
+% % test_velocity([.04 .04 .04 .05 .05 .05], 10, 50)
+% test_velocity([.0 -.04 .0 .00 .00 .00], 10, 50)

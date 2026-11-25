@@ -11,52 +11,6 @@ Visualization Manager:
     Name: World grid
     Enabled: true
     Cell Size: 0.1
-  - Class: rviz_default_plugins/PointCloud2
-    Name: Cup surface (orange)
-    Enabled: true
-    Topic:
-      Value: /object_tracker/tea_cup/points
-      Reliability Policy: Reliable
-      Durability Policy: Volatile
-      History Policy: Keep Last
-      Depth: 1
-    Size (m): 0.003
-    Style: Points
-    Color Transformer: FlatColor
-    Color: 255; 120; 0
-    Decay Time: 0
-  - Class: rviz_default_plugins/Marker
-    Name: Cup centre (position only)
-    Enabled: true
-    Topic:
-      Value: /object_tracker/tea_cup/centre_marker
-      Reliability Policy: Reliable
-      Durability Policy: Volatile
-      History Policy: Keep Last
-      Depth: 1
-  - Class: rviz_default_plugins/PointCloud2
-    Name: Infuser surface (cyan)
-    Enabled: true
-    Topic:
-      Value: /object_tracker/tea_infuser/points
-      Reliability Policy: Reliable
-      Durability Policy: Volatile
-      History Policy: Keep Last
-      Depth: 1
-    Size (m): 0.003
-    Style: Points
-    Color Transformer: FlatColor
-    Color: 0; 220; 255
-    Decay Time: 0
-  - Class: rviz_default_plugins/Marker
-    Name: Infuser centre (position only)
-    Enabled: true
-    Topic:
-      Value: /object_tracker/tea_infuser/centre_marker
-      Reliability Policy: Reliable
-      Durability Policy: Volatile
-      History Policy: Keep Last
-      Depth: 1
   - Class: rviz_default_plugins/TF
     Name: Existing TF
     Enabled: true
